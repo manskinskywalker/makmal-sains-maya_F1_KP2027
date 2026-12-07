@@ -509,7 +509,7 @@ const STATIONS = [
           e: 'Berlari membekalkan lebih banyak oksigen dan menyebabkan api lebih marak.' },
       ]},
     ],
-    onComplete: () => spillGroup && (spillGroup.visible = false),
+    onComplete: anim => FX.cleanSpill(anim),
   },
   {
     id: 6, name: 'Pembuangan Bahan ke Singki', sp: 'SP 1.2.7 – 1.2.8', pos: [0, -4.8], look: [0, -6.5], pitch: -0.35,
@@ -580,7 +580,7 @@ const STATIONS = [
           e: 'Halakan ke pangkal api kerana di situlah bahan api sedang terbakar.' },
       ]},
     ],
-    onComplete: () => fireGroup && (fireGroup.visible = false),
+    onComplete: anim => FX.extinguish(anim),
   },
 ];
 const stationById = id => STATIONS.find(s => s.id === id);
@@ -650,6 +650,48 @@ const obstacles = [];
 const block = (x1, x2, z1, z2) => obstacles.push({ x1: Math.min(x1, x2), x2: Math.max(x1, x2), z1: Math.min(z1, z2), z2: Math.max(z1, z2) });
 function info(obj, name, text, station) { obj.userData.info = { name, text, station }; interactive.push(obj); return obj; }
 function trigger(obj, id) { obj.userData.stationId = id; interactive.push(obj); return obj; }
+
+/* =========================================================
+   KESAN ANIMASI (partikel, riak, tween)
+   ========================================================= */
+const FX = { emitters: [], parts: [], pool: [], tweens: [], anim: [], queue: [], fireScale: 1, fireOut: false, hovered: null };
+const rnd = (a, b) => a + Math.random() * (b - a);
+const partGeo = new THREE.SphereGeometry(1, 8, 6);
+function spawn(o) {
+  const m = FX.pool.pop() || new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+  m.material.color.set(o.color ?? 0xffffff); m.material.opacity = o.opacity ?? 0.9;
+  m.position.set(o.pos[0], o.pos[1], o.pos[2]); m.scale.setScalar(o.size ?? 0.01); scene.add(m);
+  FX.parts.push({ m, v: new THREE.Vector3(...(o.vel || [0, 0, 0])), life: o.life ?? 1, age: 0, size: o.size ?? 0.01,
+    grow: o.grow ?? 0, g: o.gravity ?? 0, op: o.opacity ?? 0.9, floor: o.floor, onDie: o.onDie });
+  if (FX.parts.length > 450) killPart(0);
+}
+function killPart(i) { const p = FX.parts[i]; scene.remove(p.m); FX.pool.push(p.m); FX.parts.splice(i, 1); }
+function emitter(every, fn, active = () => true) { FX.emitters.push({ every, fn, active, acc: Math.random() * every }); }
+function tween(dur, fn, done) { FX.tweens.push({ dur, t: 0, fn, done }); }
+const rippleGeo = new THREE.RingGeometry(0.6, 1, 24);
+function ripple(x, y, z, color = 0xbfdbfe, size = 0.06) {
+  const r = new THREE.Mesh(rippleGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+  r.rotation.x = -Math.PI / 2; r.position.set(x, y, z); scene.add(r);
+  tween(0.6, k => { r.scale.setScalar(size * (0.3 + k)); r.material.opacity = 0.8 * (1 - k); }, () => { scene.remove(r); r.material.dispose(); });
+}
+function burst(pos, n, colors, { speed = 2, size = 0.025, life = 1.6, gravity = 4, grow = 0, opacity = 1 } = {}) {
+  for (let i = 0; i < n; i++) spawn({ pos, vel: [rnd(-1, 1) * speed, rnd(0.5, 1.3) * speed, rnd(-1, 1) * speed], color: colors[i % colors.length], size, life, gravity, grow, opacity });
+}
+function updateFX(dt, t) {
+  FX.emitters.forEach(e => { if (!e.active()) return; e.acc += dt; while (e.acc >= e.every) { e.acc -= e.every; e.fn(t); } });
+  for (let i = FX.parts.length - 1; i >= 0; i--) {
+    const p = FX.parts[i]; p.age += dt;
+    p.v.y -= p.g * dt; p.m.position.addScaledVector(p.v, dt);
+    if (p.age >= p.life || (p.floor != null && p.m.position.y <= p.floor)) { p.onDie && p.onDie(p.m.position); killPart(i); continue; }
+    const k = p.age / p.life;
+    p.m.scale.setScalar(p.size * (1 + p.grow * k)); p.m.material.opacity = p.op * (1 - k);
+  }
+  for (let i = FX.tweens.length - 1; i >= 0; i--) {
+    const w = FX.tweens[i]; w.t += dt; const k = Math.min(1, w.t / w.dur); w.fn(k);
+    if (k >= 1) { FX.tweens.splice(i, 1); w.done && w.done(); }
+  }
+  FX.anim.forEach(f => f(dt, t));
+}
 
 /* =========================================================
    BILIK MAKMAL
@@ -825,6 +867,9 @@ function greenSign(text, w = 1.1) {
   mesh(boxG(0.95, 0.35, 1.8), M(0xe5e7eb), 0, 2.27, 0, fh);
   const sash = mesh(boxG(0.02, 0.7, 1.65), new THREE.MeshStandardMaterial({ color: 0xbfdbfe, transparent: true, opacity: 0.3 }), 0.46, 1.6, 0, fh);
   mesh(cylG(0.25, 0.25, 1.0, 16), M(0x94a3b8), -0.1, 2.9, 0, fh);
+  const fb = new THREE.Group(); fb.position.set(0.05, 0.91, 0); fb.scale.setScalar(1.7); fh.add(fb);
+  lathe([[0, 0], [0.06, 0], [0.064, 0.008], [0.064, 0.13], [0.07, 0.136]], new THREE.MeshStandardMaterial({ color: 0xd6efff, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false }), fb);
+  mesh(cylG(0.059, 0.059, 0.07, 20), new THREE.MeshStandardMaterial({ color: 0x84cc16, transparent: true, opacity: 0.8 }), 0, 0.036, 0, fb);
   const fhTex = canvasTex(512, 110, (c, W, H) => { c.fillStyle = '#facc15'; c.fillRect(0, 0, W, H); c.fillStyle = '#111'; c.font = 'bold 54px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('KEBUK WASAP', W / 2, H / 2 + 3); });
   plane(1.0, 0.2, fhTex, 0.48, 2.27, 0, Math.PI / 2, fh);
   info(fh, 'Kebuk wasap', 'Peralatan keselamatan makmal. Eksperimen yang menghasilkan gas beracun atau berbau kuat dijalankan di sini; kipas menyedut gas keluar.', 2);
@@ -881,7 +926,9 @@ function apparatus(x, z, build, name, text, station = 3) {
     mesh(cylG(0.013, 0.013, 0.17, 14), metal, 0, 0.105, 0, g);
     mesh(cylG(0.017, 0.017, 0.025, 14), M(0x6b7280, { metalness: 0.6 }), 0, 0.045, 0, g);
     const hose = mesh(new THREE.TorusGeometry(0.06, 0.007, 8, 20, Math.PI), M(0xf97316), 0.06, 0.03, 0, g); hose.rotation.x = -Math.PI / 2;
-    mesh(new THREE.ConeGeometry(0.012, 0.07, 14), new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.75 }), 0, 0.225, 0, g);
+    const fl = new THREE.Group(); fl.position.y = 0.19; g.add(fl); FX.bunsen = fl;
+    mesh(new THREE.ConeGeometry(0.012, 0.07, 14), new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.75 }), 0, 0.035, 0, fl);
+    mesh(new THREE.ConeGeometry(0.006, 0.035, 10), new THREE.MeshBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.9 }), 0, 0.018, 0, fl);
   }, 'Penunu Bunsen', 'Sumber haba untuk memanaskan bahan. Nyalaan biru (lubang udara terbuka) lebih panas dan tidak berjelaga.');
 
   apparatus(-2.55, 0.8, g => {
@@ -898,6 +945,7 @@ function apparatus(x, z, build, name, text, station = 3) {
 
   apparatus(-5.5, 0.15, g => {
     lathe([[0, 0], [0.03, 0.002], [0.052, 0.016], [0.062, 0.035], [0.064, 0.037]], M(0xfafaf9, { side: THREE.DoubleSide, roughness: 0.3 }), g);
+    mesh(cylG(0.05, 0.05, 0.003, 24), liq(0x7dd3fc), 0, 0.014, 0, g);
   }, 'Mangkuk penyejat', 'Menyejatkan cecair daripada larutan untuk mendapatkan bahan terlarut (contohnya hablur garam).');
 
   apparatus(-4.85, 0.15, g => {
@@ -920,11 +968,15 @@ function apparatus(x, z, build, name, text, station = 3) {
     mesh(boxG(0.03, 0.03, 0.03), M(0x374151), -0.07, 0.45, 0, g);
     mesh(boxG(0.1, 0.012, 0.012), metal, -0.02, 0.45, 0, g);
     const bu = new THREE.Group(); bu.position.set(0.04, 0, 0); g.add(bu);
-    mesh(cylG(0.009, 0.009, 0.42, 14), glass, 0, 0.38, 0, bu);
-    mesh(cylG(0.0085, 0.0085, 0.28, 14), liq(0xc084fc), 0, 0.43, 0, bu);
-    mesh(boxG(0.03, 0.008, 0.008), M(0x111827), 0, 0.165, 0, bu);
-    mesh(new THREE.ConeGeometry(0.006, 0.03, 10), glass, 0, 0.14, 0, bu).rotation.x = Math.PI;
+    mesh(cylG(0.009, 0.009, 0.42, 14), glass, 0, 0.46, 0, bu);
+    mesh(cylG(0.0085, 0.0085, 0.28, 14), liq(0xc084fc), 0, 0.51, 0, bu);
+    mesh(boxG(0.03, 0.008, 0.008), M(0x111827), 0, 0.245, 0, bu);
+    mesh(new THREE.ConeGeometry(0.006, 0.03, 10), glass, 0, 0.22, 0, bu).rotation.x = Math.PI;
     info(bu, 'Buret', 'Mengalirkan dan menyukat isi padu cecair dengan tepat, contohnya dalam pentitratan.', 3);
+    // kelalang kon kecil di bawah buret (pentitratan)
+    const kf = new THREE.Group(); kf.position.set(0.04, 0.015, 0); kf.scale.setScalar(0.5); g.add(kf);
+    lathe([[0, 0], [0.075, 0], [0.078, 0.01], [0.024, 0.12], [0.022, 0.13], [0.022, 0.18], [0.027, 0.185]], glass, kf);
+    lathe([[0, 0.004], [0.072, 0.004], [0.074, 0.012], [0.052, 0.05], [0, 0.05]], liq(0xf9a8d4), kf);
   }, 'Kaki retort', 'Memegang radas seperti buret dengan kukuh menggunakan pengapit.');
 
   // Kad tanda stesen
@@ -994,7 +1046,7 @@ let spillGroup;
   info(bk, 'Bikar terbalik', 'Bikar yang terjatuh menyebabkan tumpahan. Letakkan radas jauh dari tepi meja.', 5);
 
   const hg = new THREE.Group(); spillGroup.add(hg);
-  const hgM = M(0xe5e7eb, { metalness: 1, roughness: 0.15 });
+  const hgM = M(0xd1d5db, { metalness: 0.35, roughness: 0.15, emissive: 0x333a44 });
   for (let i = 0; i < 26; i++) {
     const r = 0.006 + Math.random() * 0.014;
     mesh(new THREE.SphereGeometry(r, 10, 8), hgM, 4.45 + (Math.random() - 0.5) * 0.4, TOP + r * 0.7, 0.6 + (Math.random() - 0.5) * 0.3, hg);
@@ -1003,6 +1055,15 @@ let spillGroup;
   mesh(cylG(0.009, 0.009, 0.28, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.85 }), 0, 0.14, 0, th);
   mesh(new THREE.SphereGeometry(0.013, 12, 12), hgM, 0, 0, 0, th);
   info(hg, 'Merkuri tertumpah (simulasi)', 'Merkuri ialah logam berat yang bertoksik. Taburkan serbuk sulfur, kumpulkan ke dalam bekas tertutup dan serahkan kepada guru.', 5);
+  FX.puddle = pud;
+  FX.beads = hg.children.filter(c => c.isMesh).map(m => ({ m, x: m.position.x, z: m.position.z, ph: Math.random() * 6 }));
+
+  // Lampu amaran berkelip
+  const bc = new THREE.Group(); bc.position.set(5.75, TOP, 0.85); spillGroup.add(bc);
+  mesh(cylG(0.05, 0.06, 0.04, 16), M(0x111827), 0, 0.02, 0, bc);
+  FX.beaconMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.9 });
+  mesh(new THREE.SphereGeometry(0.045, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), FX.beaconMat, 0, 0.04, 0, bc);
+  FX.beaconLight = new THREE.PointLight(0xffa31a, 1.5, 3, 2); FX.beaconLight.position.set(0, 0.15, 0); bc.add(FX.beaconLight);
 
   const sign = new THREE.Group(); sign.position.set(5.4, TOP, 0.4); scene.add(sign);
   const st = canvasTex(256, 300, (c, W, H) => {
@@ -1100,6 +1161,8 @@ const flames = [];
     f.userData.phase = Math.random() * 6; flames.push(f);
   }
   fireLight = new THREE.PointLight(0xff7a1a, 6, 6, 1.5); fireLight.position.y = 1.0; fireGroup.add(fireLight);
+  // bahan terbakar (kertas hangus) di dalam tong
+  for (let i = 0; i < 5; i++) { const pp = mesh(boxG(0.14, 0.01, 0.1), M(0x292524), rnd(-0.1, 0.1), 0.44, rnd(-0.1, 0.1), bin); pp.rotation.set(rnd(-0.5, 0.5), rnd(0, 3), rnd(-0.5, 0.5)); }
   info(bin, 'Kebakaran kecil (Kelas A)', 'Kertas di dalam tong sampah terbakar. Selesaikan Stesen 7 untuk memadamkannya!', 7);
   block(8.3, 8.9, -3.9, -3.3);
 
@@ -1117,12 +1180,19 @@ const npc = new THREE.Group(); npc.position.set(2.2, 0, 4.4); npc.rotation.y = M
   const skin = M(0xc68e6a);
   [-0.09, 0.09].forEach(x => mesh(cylG(0.07, 0.07, 0.8, 12), M(0x1e293b), x, 0.4, 0, npc));
   mesh(new THREE.CapsuleGeometry(0.22, 0.45, 6, 16), M(0xffffff), 0, 1.15, 0, npc);
-  [-0.28, 0.28].forEach(x => { const a = mesh(new THREE.CapsuleGeometry(0.06, 0.45, 4, 10), M(0xf1f5f9), x, 1.15, 0, npc); a.rotation.z = x > 0 ? 0.15 : -0.15; });
-  mesh(new THREE.SphereGeometry(0.16, 20, 16), skin, 0, 1.63, 0, npc);
-  mesh(new THREE.SphereGeometry(0.175, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), M(0x1e3a8a), 0, 1.65, -0.01, npc); // tudung/topi
+  // lengan: pangsi di bahu supaya boleh melambai
+  FX.arms = [-1, 1].map(sd => {
+    const piv = new THREE.Group(); piv.position.set(0.27 * sd, 1.4, 0); npc.add(piv);
+    mesh(new THREE.CapsuleGeometry(0.06, 0.42, 4, 10), M(0xf1f5f9), 0, -0.25, 0, piv);
+    mesh(new THREE.SphereGeometry(0.055, 12, 10), skin, 0, -0.53, 0, piv);
+    piv.rotation.z = 0.15 * sd; piv.userData.sd = sd; return piv;
+  });
   mesh(cylG(0.17, 0.2, 0.25, 20), M(0x1e3a8a), 0, 1.5, -0.02, npc);
-  [-0.055, 0.055].forEach(x => mesh(new THREE.SphereGeometry(0.018, 8, 8), M(0x111111), x, 1.65, 0.145, npc));
-  const smile = mesh(new THREE.TorusGeometry(0.04, 0.008, 6, 12, Math.PI), M(0x7f1d1d), 0, 1.585, 0.148, npc); smile.rotation.z = Math.PI;
+  const hd = new THREE.Group(); hd.position.set(0, 1.6, 0); npc.add(hd); FX.npcHead = hd;
+  mesh(new THREE.SphereGeometry(0.16, 20, 16), skin, 0, 0.03, 0, hd);
+  mesh(new THREE.SphereGeometry(0.175, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), M(0x1e3a8a), 0, 0.05, -0.01, hd); // tudung
+  [-0.055, 0.055].forEach(x => mesh(new THREE.SphereGeometry(0.018, 8, 8), M(0x111111), x, 0.05, 0.145, hd));
+  const smile = mesh(new THREE.TorusGeometry(0.04, 0.008, 6, 12, Math.PI), M(0x7f1d1d), 0, -0.015, 0.148, hd); smile.rotation.z = Math.PI;
   mesh(boxG(0.1, 0.05, 0.01), M(0x2563eb), 0.1, 1.3, 0.22, npc);
   const lbl = textSprite('👩‍🔬 Cikgu Sains – klik saya', { size: 34, h: 0.18 }); lbl.position.set(0, 2.05, 0); npc.add(lbl);
   npc.userData.npc = true; interactive.push(npc);
@@ -1152,9 +1222,99 @@ STATIONS.forEach(st => {
   scene.add(spr); trigger(spr, st.id);
   const ring = mesh(new THREE.RingGeometry(0.45, 0.6, 40), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.8, side: THREE.DoubleSide }), st.pos[0], 0.015, st.pos[1]);
   ring.rotation.x = -Math.PI / 2;
-  markers[st.id] = { spr, ring, draw, refresh() { draw(); ring.material.color.set(save.scores[st.id] ? 0x16a34a : 0xf97316); } };
+  const beam = mesh(new THREE.CylinderGeometry(0.55, 0.55, 3.2, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }), st.pos[0], 1.6, st.pos[1]);
+  // percikan cahaya naik di stesen yang belum selesai
+  emitter(0.35, () => spawn({ pos: [st.pos[0] + rnd(-0.45, 0.45), 0.05, st.pos[1] + rnd(-0.45, 0.45)], vel: [0, rnd(0.4, 0.8), 0], color: 0xfdba74, size: 0.018, life: 2.6, opacity: 0.9 }), () => !save.scores[st.id]);
+  markers[st.id] = { spr, ring, beam, draw, refresh() { draw(); const d = !!save.scores[st.id]; ring.material.color.set(d ? 0x16a34a : 0xf97316); beam.visible = !d; } };
   markers[st.id].refresh();
 });
+
+/* =========================================================
+   ANIMASI STESEN & PERSEKITARAN
+   ========================================================= */
+// Kipas siling
+const fans = [-5, 5].map(x => {
+  mesh(cylG(0.02, 0.02, 0.45, 8), M(0xe5e7eb), x, RH - 0.22, 2.25);
+  const f = new THREE.Group(); f.position.set(x, RH - 0.48, 2.25); scene.add(f);
+  mesh(cylG(0.12, 0.1, 0.08, 16), M(0xf8fafc), 0, 0, 0, f);
+  for (let i = 0; i < 3; i++) { const b = new THREE.Group(); b.rotation.y = i * Math.PI * 2 / 3; f.add(b); mesh(boxG(0.7, 0.012, 0.13), M(0xf1f5f9), 0.45, 0, 0, b).rotation.x = 0.12; }
+  return f;
+});
+
+// S3: gelembung dalam kelalang kon, wap dari mangkuk penyejat, titisan buret
+emitter(0.12, () => spawn({ pos: [-5.0 + rnd(-0.06, 0.06), TOP + 0.01, 0.8 + rnd(-0.06, 0.06)], vel: [0, rnd(0.08, 0.14), 0], color: 0xffffff, size: rnd(0.004, 0.008), life: 0.6, opacity: 0.85 }));
+emitter(0.25, () => spawn({ pos: [-5.5 + rnd(-0.04, 0.04), TOP + 0.05, 0.15 + rnd(-0.04, 0.04)], vel: [rnd(-0.02, 0.02), 0.16, rnd(-0.02, 0.02)], color: 0xffffff, size: 0.018, grow: 3, life: 2.2, opacity: 0.3 }));
+emitter(1.4, () => spawn({ pos: [-3.132, TOP + 0.205 * 1.7, 0.15], vel: [0, 0, 0], gravity: 3, color: 0xc084fc, size: 0.008, life: 2, opacity: 1, floor: TOP + 0.1075 * 1.7,
+  onDie: p => ripple(p.x, TOP + 0.07, p.z, 0xf472b6, 0.03) }));
+// S2: wap disedut ke atas dalam kebuk wasap
+emitter(0.2, () => spawn({ pos: [-9.45 + rnd(-0.05, 0.05), 1.05, -4 + rnd(-0.05, 0.05)], vel: [rnd(-0.06, 0.01), 0.32, rnd(-0.04, 0.04)], color: 0xa3e635, size: 0.03, grow: 2.5, life: 2.6, opacity: 0.35 }));
+// S5: wap asid
+emitter(0.3, () => spawn({ pos: [3.5 + rnd(-0.3, 0.3), TOP + 0.01, 0.55 + rnd(-0.2, 0.2)], vel: [0, 0.14, 0], color: 0xbef264, size: 0.02, grow: 2, life: 1.8, opacity: 0.25 }), () => spillGroup.visible);
+// S6: paip singki menitis
+emitter(1.6, () => spawn({ pos: [0, TOP + 0.285, -6.58], vel: [0, 0, 0], gravity: 4, color: 0x93c5fd, size: 0.009, life: 2, opacity: 1, floor: 0.918,
+  onDie: p => ripple(p.x, 0.92, p.z, 0x93c5fd, 0.07) }));
+// S7: asap & bara api
+emitter(0.09, () => spawn({ pos: [8.6 + rnd(-0.1, 0.1), 0.95, -3.6 + rnd(-0.1, 0.1)], vel: [rnd(-0.08, 0.08), 0.5, rnd(-0.08, 0.08)], color: 0x6b7280, size: 0.05, grow: 3.5, life: 2.5, opacity: 0.18 }), () => !FX.fireOut);
+emitter(0.1, () => spawn({ pos: [8.6 + rnd(-0.12, 0.12), 0.7, -3.6 + rnd(-0.12, 0.12)], vel: [rnd(-0.3, 0.3), rnd(0.8, 1.6), rnd(-0.3, 0.3)], gravity: 0.6, color: Math.random() < 0.5 ? 0xf97316 : 0xfacc15, size: 0.012, life: 1, opacity: 1 }), () => !FX.fireOut);
+
+FX.anim.push((dt, t) => {
+  fans.forEach(f => f.rotation.y += dt * 4);
+  if (FX.bunsen) { const k = 1 + Math.sin(t * 23) * 0.12 + Math.sin(t * 37) * 0.06; FX.bunsen.scale.set(1, k, 1); }
+  // tumpahan beriak, merkuri bergetar, lampu amaran
+  if (spillGroup.visible) {
+    FX.puddle.scale.set(1.3 * (1 + Math.sin(t * 2.2) * 0.025), 1, 0.8 * (1 + Math.cos(t * 1.8) * 0.025));
+    FX.beads.forEach(b => { b.m.position.x = b.x + Math.sin(t * 3 + b.ph) * 0.006; b.m.position.z = b.z + Math.cos(t * 2.5 + b.ph) * 0.006; });
+    const on = (t * 2.5) % 1 < 0.5; FX.beaconMat.color.set(on ? 0xfbbf24 : 0x78350f); FX.beaconLight.intensity = on ? 2 : 0;
+  }
+  // tiang cahaya stesen pudar apabila pemain berdiri di dalamnya
+  STATIONS.forEach(st => {
+    const m = markers[st.id], d = Math.hypot(st.pos[0] - player.x, st.pos[1] - player.z);
+    m.beam.material.opacity = (0.07 + Math.sin(t * 2 + st.id) * 0.03) * Math.min(1, Math.max(0, (d - 0.8) / 1.5));
+  });
+  // guru maya: pandang pemain & melambai apabila dekat
+  const dx = player.x - npc.position.x, dz = player.z - npc.position.z, dist = Math.hypot(dx, dz);
+  let yaw = Math.atan2(dx, dz) - npc.rotation.y; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+  const target = dist < 6 ? Math.max(-0.9, Math.min(0.9, yaw)) : 0;
+  FX.npcHead.rotation.y += (target - FX.npcHead.rotation.y) * Math.min(1, dt * 4);
+  const waving = dist < 4 && (t % 6) < 2.2;
+  FX.arms.forEach(a => {
+    const goal = a.userData.sd > 0 && waving ? 2.6 + Math.sin(t * 9) * 0.35 : 0.15 * a.userData.sd + Math.sin(t * 1.5) * 0.03 * a.userData.sd;
+    a.rotation.z += (goal - a.rotation.z) * Math.min(1, dt * 8);
+  });
+  npc.position.y = Math.sin(t * 2) * 0.015;
+  // objek yang dihalakan tetikus "melantun"
+  const h = FX.hovered;
+  if (h) { h.userData.bs ??= h.scale.x; h.scale.setScalar(h.userData.bs * (1 + Math.abs(Math.sin(t * 6)) * 0.07)); }
+});
+
+function setHovered(o) {
+  if (FX.hovered === o) return;
+  if (FX.hovered && FX.hovered.userData.bs != null) FX.hovered.scale.setScalar(FX.hovered.userData.bs);
+  FX.hovered = o && o.userData.info && !o.isSprite ? o : null;
+}
+
+// Animasi selepas stesen selesai
+FX.extinguish = anim => {
+  if (FX.fireOut) return;
+  if (!anim) { FX.fireOut = true; fireGroup.visible = false; return; }
+  const p = [8.6, 0.75, -3.6];
+  for (let i = 0; i < 70; i++) spawn({ pos: [p[0] + rnd(-0.15, 0.15), p[1] + rnd(0, 0.3), p[2] + rnd(-0.15, 0.15)], vel: [rnd(-0.7, 0.7), rnd(0.1, 0.9), rnd(-0.7, 0.7)], gravity: -0.05, color: 0xf8fafc, size: 0.05, grow: 4, life: 2.2, opacity: 0.7 });
+  tween(1.6, k => { FX.fireScale = 1 - k; }, () => { FX.fireOut = true; fireGroup.visible = false; });
+  tween(4, k => { if (Math.random() < 0.35) spawn({ pos: [p[0] + rnd(-0.1, 0.1), 0.6, p[2] + rnd(-0.1, 0.1)], vel: [0, 0.4, 0], color: 0x9ca3af, size: 0.05, grow: 3, life: 2.5, opacity: 0.35 * (1 - k) }); });
+};
+FX.cleanSpill = anim => {
+  if (!spillGroup.visible) return;
+  if (!anim) { spillGroup.visible = false; return; }
+  for (let i = 0; i < 60; i++) spawn({ pos: [rnd(3.0, 4.9), TOP + 0.03, rnd(0.3, 0.8)], vel: [rnd(-0.2, 0.2), rnd(0.3, 0.9), rnd(-0.2, 0.2)], gravity: 0.2, color: i % 3 ? 0xffffff : 0x7dd3fc, size: 0.03, grow: 2, life: 1.6, opacity: 0.85 });
+  tween(0.45, () => {}, () => { spillGroup.visible = false; });
+};
+FX.resetScene = () => { spillGroup.visible = true; fireGroup.visible = true; FX.fireOut = false; FX.fireScale = 1; };
+FX.celebrate = st => {
+  const cx = (st.pos[0] + st.look[0]) / 2, cz = (st.pos[1] + st.look[1]) / 2;
+  burst([cx, 1.5, cz], 90, [0xef4444, 0xf59e0b, 0x22c55e, 0x3b82f6, 0xa855f7, 0xec4899], { speed: 1.6, size: 0.022, life: 2.2, gravity: 2.2 });
+  const s = markers[st.id].spr; tween(0.8, k => { const p = 1 + Math.sin(Math.PI * k) * 0.35; s.scale.set(1.5 * p, 0.47 * p, 1); });
+  st.onComplete && st.onComplete(true);
+};
 
 /* =========================================================
    PEMAIN & KAWALAN
@@ -1234,6 +1394,7 @@ function pick(cx, cy) {
 }
 function hover(cx, cy) {
   const o = pick(cx, cy), tip = $('#tooltip');
+  setHovered(o);
   if (!o) { tip.classList.add('hidden'); canvas.style.cursor = 'grab'; return; }
   canvas.style.cursor = 'pointer';
   tip.textContent = o.userData.info ? '🔍 ' + o.userData.info.name : o.userData.npc ? '💬 Cikgu Sains' : `▶ Stesen ${o.userData.stationId}: ${stationById(o.userData.stationId).name}`;
@@ -1251,7 +1412,10 @@ function clickAt(cx, cy) {
    ========================================================= */
 const modal = $('#modal'), content = $('#modal-content');
 function openModal(html) { hideInfo(); keys.clear(); joy = { x: 0, y: 0 }; if (html !== undefined) content.innerHTML = html; modal.classList.remove('hidden'); $('#prompt').classList.add('hidden'); $('#tooltip').classList.add('hidden'); modal.querySelector('.modal-box').scrollTop = 0; }
-function closeModal() { modal.classList.add('hidden'); }
+function closeModal() {
+  modal.classList.add('hidden');
+  const q = FX.queue.splice(0); if (q.length) setTimeout(() => q.forEach(f => f()), 250);
+}
 $('#modal-close').onclick = closeModal;
 modal.addEventListener('mousedown', e => { if (e.target === modal) closeModal(); });
 
@@ -1279,7 +1443,7 @@ function openStation(st) {
     const pct = t ? Math.round(c / t * 100) : 100;
     const prev = save.scores[st.id];
     if (!prev || pct >= prev.pct) save.scores[st.id] = { c, t, pct };
-    persist(); markers[st.id].refresh(); updateHUD(); st.onComplete && st.onComplete();
+    persist(); markers[st.id].refresh(); updateHUD(); FX.queue.push(() => FX.celebrate(st));
     sendScore(st, c, t, pct);
     const stars = pct >= 80 ? 3 : pct >= 50 ? 2 : 1;
     const all = STATIONS.every(s => save.scores[s.id]);
@@ -1380,7 +1544,7 @@ function showList() {
   $('#l-reset').onclick = () => {
     if (!confirm('Padam semua markah dan mula semula?')) return;
     save.scores = {}; persist(); STATIONS.forEach(s => markers[s.id].refresh()); updateHUD();
-    if (spillGroup) spillGroup.visible = true; if (fireGroup) fireGroup.visible = true; showList();
+    FX.resetScene(); showList();
   };
 }
 function showHelp() {
@@ -1433,7 +1597,7 @@ $('#btn-start').onclick = () => {
   // Murid lain menggunakan peranti yang sama → mula dengan kemajuan baharu
   if (save.name && nm && (save.name.toLowerCase() !== nm.toLowerCase() || (save.kelas || '').toLowerCase() !== kl.toLowerCase())) {
     save.scores = {}; STATIONS.forEach(s => markers[s.id].refresh());
-    if (spillGroup) spillGroup.visible = true; if (fireGroup) fireGroup.visible = true;
+    FX.resetScene();
   }
   save.name = nm; save.kelas = kl; persist(); flushPending();
   $('#start').classList.add('hidden'); ['#hud', '#crosshair'].forEach(s => $(s).classList.remove('hidden'));
@@ -1480,9 +1644,9 @@ function tick() {
   camera.rotation.set(player.pitch, player.yaw, 0);
 
   STATIONS.forEach(st => { const m = markers[st.id]; m.spr.position.y = 2.6 + Math.sin(t * 2 + st.id) * 0.06; m.ring.material.opacity = 0.55 + Math.sin(t * 3 + st.id) * 0.25; });
-  flames.forEach((f, i) => { const k = 1 + Math.sin(t * 11 + f.userData.phase) * 0.25; f.scale.set(1 / Math.sqrt(k), k, 1 / Math.sqrt(k)); f.rotation.y = t * 2 + i; });
-  if (fireLight) fireLight.intensity = 5 + Math.sin(t * 17) * 1.2 + Math.random() * 0.8;
-  npc.position.y = Math.sin(t * 2) * 0.015;
+  flames.forEach((f, i) => { const k = 1 + Math.sin(t * 11 + f.userData.phase) * 0.25, s = Math.max(0.001, FX.fireScale); f.scale.set(s / Math.sqrt(k), s * k, s / Math.sqrt(k)); f.rotation.y = t * 2 + i; });
+  if (fireLight) fireLight.intensity = (5 + Math.sin(t * 17) * 1.2 + Math.random() * 0.8) * FX.fireScale;
+  updateFX(dt, t);
 
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
