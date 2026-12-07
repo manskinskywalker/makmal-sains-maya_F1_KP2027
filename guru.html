@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Papan Pemuka Guru – Makmal Sains Maya</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Roboto,Arial,sans-serif;background:#f1f5f9;color:#0f172a}
+  header{background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;padding:16px 22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:22px;flex:1}
+  header a{color:#bfdbfe}
+  main{padding:18px 22px;max-width:1400px;margin:0 auto}
+  .card{background:#fff;border-radius:16px;padding:16px 18px;box-shadow:0 2px 10px rgba(15,23,42,.06);margin-bottom:16px}
+  .btn{border:0;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;background:#2563eb;color:#fff}
+  .btn.ghost{background:#e2e8f0;color:#0f172a}
+  input,select{padding:9px 12px;border-radius:10px;border:1px solid #cbd5e1;font-size:15px;font-family:inherit}
+  .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .stat{background:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 2px 10px rgba(15,23,42,.06)}
+  .stat .v{font-size:28px;font-weight:800}
+  .stat .l{font-size:13px;color:#64748b}
+  .tbl-wrap{overflow:auto}
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  th,td{padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}
+  th{background:#eff6ff;position:sticky;top:0;cursor:pointer;user-select:none}
+  td.s{text-align:center;font-weight:700;border-radius:6px}
+  .g{background:#dcfce7;color:#14532d}.y{background:#fef9c3;color:#713f12}.r{background:#fee2e2;color:#7f1d1d}.n{color:#cbd5e1}
+  .muted{color:#64748b;font-size:13px}
+  .err{color:#b91c1c;font-weight:600}
+  #login{max-width:420px;margin:60px auto;text-align:center}
+  .hidden{display:none!important}
+  .bars{display:grid;gap:6px}
+  .barrow{display:grid;grid-template-columns:220px 1fr 60px;gap:10px;align-items:center;font-size:14px}
+  .track{background:#e2e8f0;border-radius:999px;height:14px;overflow:hidden}
+  .fill{height:100%;background:#2563eb;border-radius:999px}
+  @media print{header .btn,.bar,.noprint{display:none!important}body{background:#fff}.card,.stat{box-shadow:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>👩‍🏫 Papan Pemuka Guru – Makmal Sains Maya</h1>
+  <a href="./">↩ Ke makmal</a>
+  <button class="btn ghost hidden" id="logout">Log keluar</button>
+</header>
+
+<div id="login" class="card">
+  <h2>🔒 Masuk sebagai guru</h2>
+  <p class="muted">Masukkan PIN guru yang ditetapkan dalam Google Apps Script.</p>
+  <input id="pin" type="password" placeholder="PIN guru" style="width:100%;margin:8px 0">
+  <button class="btn" id="go" style="width:100%">Lihat markah murid</button>
+  <p id="login-err" class="err"></p>
+</div>
+
+<main id="dash" class="hidden">
+  <div class="card bar">
+    <label>Kelas: <select id="f-kelas"><option value="">Semua kelas</option></select></label>
+    <input id="f-nama" placeholder="🔍 Cari nama murid">
+    <button class="btn" id="refresh">🔄 Muat semula</button>
+    <button class="btn ghost" id="csv">⬇️ Muat turun CSV</button>
+    <button class="btn ghost" onclick="window.print()">🖨️ Cetak</button>
+    <span class="muted" id="updated"></span>
+  </div>
+
+  <div class="stats" style="margin-bottom:16px">
+    <div class="stat"><div class="v" id="st-murid">0</div><div class="l">Murid</div></div>
+    <div class="stat"><div class="v" id="st-tamat">0</div><div class="l">Selesai semua 7 stesen</div></div>
+    <div class="stat"><div class="v" id="st-purata">–</div><div class="l">Purata markah terbaik</div></div>
+    <div class="stat"><div class="v" id="st-cubaan">0</div><div class="l">Jumlah percubaan</div></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">📊 Purata markah mengikut stesen</h3>
+    <div class="bars" id="bars"></div>
+    <p class="muted">Stesen dengan purata rendah menunjukkan topik yang perlu diberi penekanan semula.</p>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">🧑‍🎓 Markah terbaik setiap murid</h3>
+    <p class="muted">Peratus = markah terbaik murid bagi stesen itu. Klik tajuk lajur untuk menyusun.</p>
+    <div class="tbl-wrap"><table id="tbl"></table></div>
+  </div>
+</main>
+
+<script src="config.js"></script>
+<script>
+const STESEN = ['Peraturan Makmal', 'Peralatan Keselamatan', 'Radas Makmal', 'Simbol Amaran Bahaya', 'Mengurus Kemalangan', 'Pembuangan Bahan ke Singki', 'Kelas Api & Pemadam Api'];
+const URL_ = ((window.MAKMAL_CONFIG || {}).SCORE_URL || '').trim();
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let rows = [], students = [], sortKey = 'kelas', sortDir = 1;
+
+if (!URL_) $('#login-err').innerHTML = 'URL Google Apps Script belum ditetapkan dalam <b>config.js</b>. Rujuk PANDUAN_GURU.md.';
+
+async function load(pin) {
+  $('#login-err').textContent = '';
+  try {
+    const r = await fetch(URL_ + '?pin=' + encodeURIComponent(pin) + '&t=' + Date.now());
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || 'Ralat');
+    sessionStorage.setItem('guruPin', pin);
+    rows = d.rows; build();
+    $('#login').classList.add('hidden'); $('#dash').classList.remove('hidden'); $('#logout').classList.remove('hidden');
+    $('#updated').textContent = 'Dikemas kini: ' + new Date().toLocaleTimeString('ms-MY');
+  } catch (e) {
+    $('#login-err').textContent = e.message === 'PIN salah' ? 'PIN salah. Cuba lagi.' : 'Tidak dapat membaca data: ' + e.message;
+    $('#login').classList.remove('hidden'); $('#dash').classList.add('hidden');
+  }
+}
+
+function build() {
+  const map = new Map();
+  rows.forEach(r => {
+    const key = String(r.nama).trim().toLowerCase() + '|' + String(r.kelas).trim().toLowerCase();
+    if (!map.has(key)) map.set(key, { nama: String(r.nama).trim(), kelas: String(r.kelas).trim(), best: {}, cubaan: 0, akhir: 0 });
+    const s = map.get(key);
+    s.cubaan++;
+    const t = new Date(r.masa).getTime() || 0; if (t > s.akhir) s.akhir = t;
+    const id = Number(r.stesen), p = Number(r.peratus);
+    if (id >= 1 && id <= 7 && (s.best[id] == null || p > s.best[id])) s.best[id] = p;
+  });
+  students = [...map.values()].map(s => {
+    const v = Object.values(s.best);
+    return { ...s, selesai: v.length, purata: v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0 };
+  });
+  const kelas = [...new Set(students.map(s => s.kelas))].sort();
+  const sel = $('#f-kelas'), cur = sel.value;
+  sel.innerHTML = '<option value="">Semua kelas</option>' + kelas.map(k => `<option ${k === cur ? 'selected' : ''}>${esc(k)}</option>`).join('');
+  render();
+}
+
+function filtered() {
+  const k = $('#f-kelas').value, q = $('#f-nama').value.trim().toLowerCase();
+  return students.filter(s => (!k || s.kelas === k) && (!q || s.nama.toLowerCase().includes(q)));
+}
+const cls = p => p == null ? 'n' : p >= 80 ? 'g' : p >= 50 ? 'y' : 'r';
+
+function render() {
+  const list = filtered();
+  const keyVal = (s, k) => k.startsWith('s') && k.length <= 2 ? (s.best[+k.slice(1)] ?? -1) : s[k];
+  list.sort((a, b) => {
+    const x = keyVal(a, sortKey), y = keyVal(b, sortKey);
+    if (typeof x === 'string') return x.localeCompare(y, 'ms', { numeric: true }) * sortDir || a.nama.localeCompare(b.nama);
+    return (x - y) * sortDir;
+  });
+  const cols = [['nama', 'Nama'], ['kelas', 'Kelas'], ...STESEN.map((n, i) => ['s' + (i + 1), `S${i + 1}`, n]), ['selesai', 'Selesai'], ['purata', 'Purata'], ['cubaan', 'Percubaan'], ['akhir', 'Aktiviti terakhir']];
+  $('#tbl').innerHTML = `<thead><tr>${cols.map(c => `<th data-k="${c[0]}" title="${esc(c[2] || '')}">${c[1]}${sortKey === c[0] ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>
+    <tbody>${list.map(s => `<tr><td>${esc(s.nama)}</td><td>${esc(s.kelas)}</td>
+      ${STESEN.map((_, i) => { const p = s.best[i + 1]; return `<td class="s ${cls(p)}">${p == null ? '–' : p + '%'}</td>`; }).join('')}
+      <td>${s.selesai}/7</td><td class="s ${cls(s.selesai ? s.purata : null)}">${s.selesai ? s.purata + '%' : '–'}</td><td>${s.cubaan}</td>
+      <td>${s.akhir ? new Date(s.akhir).toLocaleString('ms-MY', { dateStyle: 'short', timeStyle: 'short' }) : ''}</td></tr>`).join('')
+      || `<tr><td colspan="${cols.length}" class="muted">Tiada rekod lagi.</td></tr>`}</tbody>`;
+  $('#tbl').querySelectorAll('th').forEach(th => th.onclick = () => { const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : 1; sortKey = k; render(); });
+
+  $('#st-murid').textContent = list.length;
+  $('#st-tamat').textContent = list.filter(s => s.selesai === 7).length;
+  const withScores = list.filter(s => s.selesai);
+  $('#st-purata').textContent = withScores.length ? Math.round(withScores.reduce((a, s) => a + s.purata, 0) / withScores.length) + '%' : '–';
+  $('#st-cubaan').textContent = list.reduce((a, s) => a + s.cubaan, 0);
+  $('#bars').innerHTML = STESEN.map((n, i) => {
+    const v = list.map(s => s.best[i + 1]).filter(x => x != null);
+    const avg = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+    return `<div class="barrow"><span>S${i + 1}: ${n} <span class="muted">(${v.length})</span></span><div class="track"><div class="fill" style="width:${avg || 0}%;background:${avg == null ? '#cbd5e1' : avg >= 80 ? '#16a34a' : avg >= 50 ? '#eab308' : '#dc2626'}"></div></div><b>${avg == null ? '–' : avg + '%'}</b></div>`;
+  }).join('');
+}
+
+function csv() {
+  const list = filtered();
+  const head = ['Nama', 'Kelas', ...STESEN.map((n, i) => `S${i + 1} ${n} (%)`), 'Stesen selesai', 'Purata (%)', 'Percubaan'];
+  const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const lines = [head.map(q).join(',')].concat(list.map(s => [s.nama, s.kelas, ...STESEN.map((_, i) => s.best[i + 1] ?? ''), s.selesai, s.selesai ? s.purata : '', s.cubaan].map(q).join(',')));
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'markah_makmal_sains_maya' + ($('#f-kelas').value ? '_' + $('#f-kelas').value.replace(/\s+/g, '_') : '') + '.csv';
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+$('#go').onclick = () => load($('#pin').value);
+$('#pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('#go').click(); });
+$('#refresh').onclick = () => load(sessionStorage.getItem('guruPin') || '');
+$('#csv').onclick = csv;
+$('#f-kelas').onchange = render;
+$('#f-nama').oninput = render;
+$('#logout').onclick = () => { sessionStorage.removeItem('guruPin'); location.reload(); };
+if (URL_ && sessionStorage.getItem('guruPin')) load(sessionStorage.getItem('guruPin'));
+
+// Mod demo untuk ujian tanpa Google Sheet: guru.html?demo
+if (location.search.includes('demo')) {
+  const names = [['Aisyah Rahman', '1 Bestari'], ['Muhammad Hafiz', '1 Bestari'], ['Tan Wei Ling', '1 Cemerlang'], ['Kavitha a/p Raju', '1 Cemerlang'], ['Daniel Lee', '1 Bestari']];
+  rows = []; names.forEach(([n, k], j) => { for (let i = 1; i <= 7 - (j % 3) * 2; i++) rows.push({ masa: new Date(Date.now() - j * 3.6e6), nama: n, kelas: k, stesen: i, peratus: Math.round(40 + Math.random() * 60) }); });
+  build(); $('#login').classList.add('hidden'); $('#dash').classList.remove('hidden'); $('#updated').textContent = 'MOD DEMO – data rekaan';
+}
+</script>
+</body>
+</html>

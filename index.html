@@ -115,7 +115,7 @@
   .start-box{width:min(680px,96vw);text-align:center}
   .start-box h1{font-size:clamp(26px,5vw,42px);margin:6px 0}
   .start-box .tag{opacity:.85;font-size:16px}
-  .start-box input{width:min(380px,90%);padding:13px 16px;border-radius:12px;border:0;font-size:17px;margin:16px 0 10px;
+  .start-box input{display:block;margin:10px auto 0;width:min(380px,90%);padding:13px 16px;border-radius:12px;border:0;font-size:17px;
     -webkit-user-select:text;user-select:text}
   .ctrl{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:left;margin:16px 0;font-size:14px}
   .ctrl div{background:rgba(255,255,255,.1);border-radius:12px;padding:10px 14px;line-height:1.6}
@@ -173,7 +173,9 @@
     <div style="font-size:60px">🥽🧪🧯</div>
     <h1>Makmal Sains Maya</h1>
     <div class="tag">Sains Tingkatan 1 • Bab 1.2 Makmal Sains dan Langkah Keselamatan</div>
-    <input id="name-input" maxlength="40" placeholder="Tulis nama anda di sini">
+    <input id="name-input" maxlength="40" placeholder="Tulis nama penuh anda">
+    <input id="class-input" maxlength="20" placeholder="Kelas (contoh: 1 Bestari)">
+    <div id="start-err" style="color:#fecaca;font-weight:600;min-height:20px"></div>
     <div class="ctrl">
       <div><b>💻 Komputer</b><br>
         <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / anak panah – bergerak<br>
@@ -191,6 +193,7 @@
   </div>
 </div>
 
+<script src="config.js"></script>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -207,6 +210,31 @@ const SAVE_KEY = 'makmalMaya_v1';
 let save = { name: '', scores: {} };
 try { save = JSON.parse(localStorage.getItem(SAVE_KEY)) || save; } catch (e) {}
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
+if (!save.device) { save.device = Math.random().toString(36).slice(2, 10); persist(); }
+
+/* ---------- Hantar markah kepada guru (Google Sheet) ---------- */
+const SCORE_URL = ((window.MAKMAL_CONFIG || {}).SCORE_URL || '').trim();
+const PENDING_KEY = 'makmalMaya_pending';
+const loadPending = () => { try { return JSON.parse(localStorage.getItem(PENDING_KEY)) || []; } catch (e) { return []; } };
+const savePending = p => { try { localStorage.setItem(PENDING_KEY, JSON.stringify(p.slice(-100))); } catch (e) {} };
+async function postScore(rec) {
+  // text/plain + no-cors: tiada "preflight", jadi Google Apps Script menerimanya terus
+  await fetch(SCORE_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(rec) });
+}
+async function flushPending() {
+  if (!SCORE_URL) return;
+  const p = loadPending(); if (!p.length) return;
+  const left = [];
+  for (const rec of p) { try { await postScore(rec); } catch (e) { left.push(rec); } }
+  savePending(left);
+}
+async function sendScore(st, c, t, pct) {
+  if (!SCORE_URL) return;
+  const rec = { nama: save.name, kelas: save.kelas, stesen: st.id, namaStesen: st.name, betul: c, jumlah: t, peratus: pct, peranti: save.device };
+  try { await postScore(rec); flushPending(); }
+  catch (e) { savePending(loadPending().concat([rec])); }
+}
+addEventListener('online', flushPending);
 
 let audioCtx = null;
 function sfx(ok) {
@@ -1252,6 +1280,7 @@ function openStation(st) {
     const prev = save.scores[st.id];
     if (!prev || pct >= prev.pct) save.scores[st.id] = { c, t, pct };
     persist(); markers[st.id].refresh(); updateHUD(); st.onComplete && st.onComplete();
+    sendScore(st, c, t, pct);
     const stars = pct >= 80 ? 3 : pct >= 50 ? 2 : 1;
     const all = STATIONS.every(s => save.scores[s.id]);
     const msg = pct >= 80 ? 'Cemerlang! Anda memahami langkah keselamatan dengan baik. 🎉' : pct >= 50 ? 'Bagus! Cuba lagi untuk markah yang lebih tinggi.' : 'Jangan putus asa – baca nota sekali lagi dan cuba semula.';
@@ -1373,7 +1402,7 @@ function showCert() {
   const date = new Date().toLocaleDateString('ms-MY', { day: 'numeric', month: 'long', year: 'numeric' });
   openModal(`<div id="printable"><div class="cert">
     <div style="font-size:48px">🏆</div><h1>SIJIL JUARA KESELAMATAN MAKMAL</h1>
-    <p>Dengan ini disahkan bahawa</p><div class="who">${save.name || 'Murid'}</div>
+    <p>Dengan ini disahkan bahawa</p><div class="who">${save.name || 'Murid'}</div>${save.kelas ? `<p>Kelas: <b>${save.kelas}</b></p>` : ''}
     <p>telah berjaya menyelesaikan semua stesen <b>Makmal Sains Maya</b><br>Sains Tingkatan 1 • 1.2 Makmal Sains dan Langkah Keselamatan</p>
     <table class="t" style="max-width:520px;margin:12px auto">${done.map(s => `<tr><td>Stesen ${s.id}: ${s.name}</td><td>${save.scores[s.id].c}/${save.scores[s.id].t}</td></tr>`).join('')}
     <tr><th>Jumlah</th><th>${c}/${t} (${pct}%)</th></tr></table>
@@ -1387,7 +1416,7 @@ $('#btn-cert').onclick = showCert;
 function updateHUD() {
   $('#chips').innerHTML = STATIONS.map(s => `<div class="chip ${save.scores[s.id] ? 'done' : ''}" data-id="${s.id}" title="Stesen ${s.id}: ${s.name}">${save.scores[s.id] ? '✓' : s.id}</div>`).join('');
   $('#chips').querySelectorAll('.chip').forEach(c => c.onclick = () => openStation(stationById(+c.dataset.id)));
-  $('#hud-name').textContent = (save.name ? save.name + ' • ' : '') + `Stesen selesai: ${Object.keys(save.scores).length}/${STATIONS.length}`;
+  $('#hud-name').textContent = (save.name ? save.name + (save.kelas ? ' (' + save.kelas + ')' : '') + ' • ' : '') + `Stesen selesai: ${Object.keys(save.scores).length}/${STATIONS.length}`;
 }
 function teleport(st) {
   player.x = st.pos[0]; player.z = st.pos[1];
@@ -1397,14 +1426,22 @@ function teleport(st) {
 
 // Mula
 $('#name-input').value = save.name || '';
+$('#class-input').value = save.kelas || '';
 $('#btn-start').onclick = () => {
-  save.name = $('#name-input').value.trim(); persist();
+  const nm = $('#name-input').value.trim().replace(/\s+/g, ' '), kl = $('#class-input').value.trim().replace(/\s+/g, ' ');
+  if (SCORE_URL && (!nm || !kl)) { $('#start-err').textContent = 'Sila isi nama dan kelas supaya guru boleh melihat markah anda.'; return; }
+  // Murid lain menggunakan peranti yang sama → mula dengan kemajuan baharu
+  if (save.name && nm && (save.name.toLowerCase() !== nm.toLowerCase() || (save.kelas || '').toLowerCase() !== kl.toLowerCase())) {
+    save.scores = {}; STATIONS.forEach(s => markers[s.id].refresh());
+    if (spillGroup) spillGroup.visible = true; if (fireGroup) fireGroup.visible = true;
+  }
+  save.name = nm; save.kelas = kl; persist(); flushPending();
   $('#start').classList.add('hidden'); ['#hud', '#crosshair'].forEach(s => $(s).classList.remove('hidden'));
   if ('ontouchstart' in window || navigator.maxTouchPoints > 0) joyEl.classList.remove('hidden');
   updateHUD(); sfx(true);
   if (!Object.keys(save.scores).length) setTimeout(showGuide, 400);
 };
-$('#name-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btn-start').click(); });
+['#name-input', '#class-input'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter') $('#btn-start').click(); }));
 STATIONS.forEach(s => { if (save.scores[s.id] && s.onComplete) s.onComplete(); });
 
 /* =========================================================
