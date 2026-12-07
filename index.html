@@ -1,0 +1,1458 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Makmal Sains Maya – Keselamatan Makmal (Sains Tingkatan 1)</title>
+<style>
+  :root{
+    --bg:#0f172a; --card:#ffffff; --ink:#0f172a; --muted:#64748b;
+    --pri:#2563eb; --ok:#16a34a; --no:#dc2626; --warn:#f97316;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#cfd8e3;
+    font-family:"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);
+    -webkit-user-select:none;user-select:none;touch-action:none}
+  #app canvas{display:block}
+  .hidden{display:none!important}
+
+  /* HUD */
+  #hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;
+    align-items:flex-start;pointer-events:none;gap:10px;z-index:5}
+  .hud-box{pointer-events:auto;background:rgba(15,23,42,.82);color:#fff;border-radius:14px;
+    padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+  .hud-title{font-weight:700;font-size:15px}
+  .hud-sub{font-size:12px;opacity:.8}
+  #chips{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+  .chip{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;
+    background:#334155;color:#fff;font-size:14px;cursor:pointer;border:2px solid #475569}
+  .chip.done{background:var(--ok);border-color:#86efac}
+  .hud-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .hud-btns button{pointer-events:auto;border:0;border-radius:12px;padding:9px 12px;font-size:14px;
+    font-weight:600;background:rgba(15,23,42,.82);color:#fff;cursor:pointer}
+  .hud-btns button:hover{background:#1e293b}
+
+  #crosshair{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;
+    background:rgba(255,255,255,.9);box-shadow:0 0 0 2px rgba(0,0,0,.35);pointer-events:none;z-index:4}
+  #tooltip{position:fixed;pointer-events:none;background:rgba(15,23,42,.9);color:#fff;font-size:13px;
+    padding:5px 9px;border-radius:8px;z-index:6;white-space:nowrap}
+  #prompt{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(15,23,42,.9);
+    color:#fff;padding:12px 18px;border-radius:14px;font-size:16px;cursor:pointer;z-index:6;
+    box-shadow:0 6px 20px rgba(0,0,0,.3);text-align:center;max-width:92vw}
+  #prompt kbd{background:#fff;color:#0f172a;border-radius:6px;padding:1px 7px;font-weight:700}
+  #infocard{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(520px,92vw);
+    background:#fff;border-radius:16px;padding:14px 16px;z-index:7;box-shadow:0 10px 30px rgba(0,0,0,.3);
+    border-left:6px solid var(--pri)}
+  #infocard h3{margin:0 0 6px;font-size:18px}
+  #infocard p{margin:0;font-size:15px;line-height:1.45}
+  #infocard .x{position:absolute;right:10px;top:8px;border:0;background:none;font-size:22px;cursor:pointer;color:#64748b}
+  #infocard .btn{margin-top:10px}
+
+  /* Modal */
+  #modal{position:fixed;inset:0;background:rgba(15,23,42,.55);display:grid;place-items:center;z-index:10;
+    -webkit-user-select:text;user-select:text}
+  .modal-box{position:relative;width:min(820px,95vw);max-height:90vh;overflow:auto;background:#fff;border-radius:20px;
+    padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+  .modal-close{position:absolute;right:12px;top:10px;border:0;background:#f1f5f9;border-radius:50%;width:36px;height:36px;
+    font-size:20px;cursor:pointer}
+  .st-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;padding-right:40px}
+  .st-head h2{margin:0;font-size:22px}
+  .badge{background:var(--warn);color:#fff;border-radius:999px;padding:4px 12px;font-weight:700;font-size:14px}
+  .sp{color:var(--muted);font-size:13px}
+  .step-title{font-weight:700;color:var(--pri);margin:6px 0}
+  .progress-q{font-size:13px;color:var(--muted)}
+  .q-text{font-size:19px;font-weight:600;margin:10px 0 14px;line-height:1.4}
+  .q-img{display:block;width:140px;height:140px;margin:8px auto}
+  .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+  .opt{border:2px solid #cbd5e1;background:#f8fafc;border-radius:12px;padding:12px 14px;font-size:16px;text-align:left;
+    cursor:pointer;color:var(--ink);font-family:inherit;transition:.15s}
+  .opt:hover:not(:disabled){border-color:var(--pri);background:#eff6ff}
+  .opt.right{border-color:var(--ok);background:#dcfce7}
+  .opt.wrong{border-color:var(--no);background:#fee2e2}
+  .opt:disabled{cursor:default}
+  .feedback{margin-top:14px}
+  .fb-ok,.fb-no{padding:12px 14px;border-radius:12px;font-size:15px;line-height:1.45;margin-bottom:10px}
+  .fb-ok{background:#dcfce7;color:#14532d}
+  .fb-no{background:#fee2e2;color:#7f1d1d}
+  .btn{border:0;border-radius:12px;padding:11px 18px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
+  .btn.primary{background:var(--pri);color:#fff}
+  .btn.ghost{background:#e2e8f0;color:var(--ink)}
+  .btn.ok{background:var(--ok);color:#fff}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .learn p,.learn li{font-size:16px;line-height:1.5}
+  .learn h3{margin:16px 0 6px}
+  table.t{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+  table.t th,table.t td{border:1px solid #cbd5e1;padding:7px 8px;text-align:left;vertical-align:top}
+  table.t th{background:#eff6ff}
+  .sw{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:middle;margin-right:6px;border:1px solid #0003}
+  .ghs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+  .ghs-card{border:1px solid #e2e8f0;border-radius:12px;padding:8px;text-align:center;font-size:13px}
+  .ghs-card img{width:90px;height:90px}
+  .ghs-card b{display:block;font-size:14px;margin:2px 0}
+  .scenario{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px 14px;font-size:16px}
+  .scenario p{margin:6px 0 0}
+  .hint{color:var(--muted);font-size:14px}
+  ol.order-done{padding-left:24px;min-height:10px}
+  ol.order-done li{background:#dcfce7;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:15px}
+  .order-pool{display:grid;gap:8px}
+  .shake{animation:shake .35s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+  .result{text-align:center;padding:10px}
+  .stars{font-size:46px;color:#f59e0b;letter-spacing:4px}
+  .big{font-size:34px;font-weight:800;margin:6px 0}
+  .result .row{justify-content:center}
+  .st-list{display:grid;gap:8px}
+  .st-row{display:flex;align-items:center;gap:10px;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;flex-wrap:wrap}
+  .st-row .num{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--warn);color:#fff;font-weight:800}
+  .st-row.done .num{background:var(--ok)}
+  .st-row .nm{flex:1;min-width:180px}
+  .st-row .nm small{display:block;color:var(--muted)}
+  .st-row button{padding:8px 12px;font-size:14px}
+
+  /* Start screen */
+  #start{position:fixed;inset:0;z-index:20;display:grid;place-items:center;
+    background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 60%,#0e7490 100%);color:#fff;padding:16px;overflow:auto}
+  .start-box{width:min(680px,96vw);text-align:center}
+  .start-box h1{font-size:clamp(26px,5vw,42px);margin:6px 0}
+  .start-box .tag{opacity:.85;font-size:16px}
+  .start-box input{width:min(380px,90%);padding:13px 16px;border-radius:12px;border:0;font-size:17px;margin:16px 0 10px;
+    -webkit-user-select:text;user-select:text}
+  .ctrl{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:left;margin:16px 0;font-size:14px}
+  .ctrl div{background:rgba(255,255,255,.1);border-radius:12px;padding:10px 14px;line-height:1.6}
+  .ctrl kbd{background:#fff;color:#0f172a;border-radius:5px;padding:0 6px;font-weight:700}
+  @media (max-width:560px){.ctrl{grid-template-columns:1fr}}
+
+  /* Joystick */
+  #joy{position:fixed;left:24px;bottom:24px;width:130px;height:130px;border-radius:50%;background:rgba(15,23,42,.35);
+    border:2px solid rgba(255,255,255,.5);z-index:5;touch-action:none}
+  #knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;
+    background:rgba(255,255,255,.85)}
+
+  /* Certificate */
+  .cert{border:10px double #1e3a8a;border-radius:12px;padding:26px;text-align:center;background:#fffdf5}
+  .cert h1{margin:0;color:#1e3a8a;font-size:30px}
+  .cert .who{font-size:28px;font-weight:800;margin:14px 0;border-bottom:2px solid #94a3b8;display:inline-block;padding:0 20px 4px}
+  @media print{
+    body *{visibility:hidden}
+    #printable,#printable *{visibility:visible}
+    #printable{position:absolute;left:0;top:0;width:100%}
+    .noprint{display:none!important}
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud" class="hidden">
+  <div class="hud-box">
+    <div class="hud-title">🔬 Makmal Sains Maya</div>
+    <div class="hud-sub" id="hud-name">Sains T1 • 1.2 Makmal Sains & Langkah Keselamatan</div>
+    <div id="chips"></div>
+  </div>
+  <div class="hud-btns">
+    <button id="btn-list">📋 Stesen</button>
+    <button id="btn-cert">🏅 Sijil</button>
+    <button id="btn-help">❓ Bantuan</button>
+  </div>
+</div>
+<div id="crosshair" class="hidden"></div>
+<div id="tooltip" class="hidden"></div>
+<div id="prompt" class="hidden"></div>
+<div id="infocard" class="hidden"></div>
+<div id="joy" class="hidden"><div id="knob"></div></div>
+
+<div id="modal" class="hidden">
+  <div class="modal-box">
+    <button class="modal-close noprint" id="modal-close" title="Tutup">✕</button>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<div id="start">
+  <div class="start-box">
+    <div style="font-size:60px">🥽🧪🧯</div>
+    <h1>Makmal Sains Maya</h1>
+    <div class="tag">Sains Tingkatan 1 • Bab 1.2 Makmal Sains dan Langkah Keselamatan</div>
+    <input id="name-input" maxlength="40" placeholder="Tulis nama anda di sini">
+    <div class="ctrl">
+      <div><b>💻 Komputer</b><br>
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / anak panah – bergerak<br>
+        Seret tetikus – pusing pandangan<br>
+        Klik objek – lihat maklumat<br>
+        <kbd>E</kbd> – mulakan stesen berdekatan</div>
+      <div><b>📱 Tablet / Telefon</b><br>
+        Kayu bedik (kiri bawah) – bergerak<br>
+        Seret skrin – pusing pandangan<br>
+        Ketik objek – lihat maklumat<br>
+        Ketik kotak arahan – mulakan stesen</div>
+    </div>
+    <p style="opacity:.9">Lawati <b>7 stesen</b> di dalam makmal. Selesaikan semua aktiviti untuk mendapatkan <b>Sijil Juara Keselamatan Makmal</b>!</p>
+    <button class="btn primary" id="btn-start" style="font-size:19px;padding:14px 30px">🚪 Masuk Makmal</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* =========================================================
+   UTILITI
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const SAVE_KEY = 'makmalMaya_v1';
+let save = { name: '', scores: {} };
+try { save = JSON.parse(localStorage.getItem(SAVE_KEY)) || save; } catch (e) {}
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
+
+let audioCtx = null;
+function sfx(ok) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const notes = ok ? [660, 880] : [220, 180];
+    notes.forEach((f, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = ok ? 'sine' : 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, audioCtx.currentTime + i * 0.12);
+      g.gain.exponentialRampToValueAtTime(0.12, audioCtx.currentTime + i * 0.12 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + i * 0.12 + 0.18);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(audioCtx.currentTime + i * 0.12); o.stop(audioCtx.currentTime + i * 0.12 + 0.2);
+    });
+  } catch (e) {}
+}
+
+/* =========================================================
+   SIMBOL GHS (dilukis pada kanvas)
+   ========================================================= */
+function flamePath(ctx, x, y, k) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + 35 * k);
+  ctx.bezierCurveTo(x - 40 * k, y + 35 * k, x - 42 * k, y - 5 * k, x - 16 * k, y - 26 * k);
+  ctx.bezierCurveTo(x - 13 * k, y - 10 * k, x - 6 * k, y - 8 * k, x - 3 * k, y - 12 * k);
+  ctx.bezierCurveTo(x - 6 * k, y - 36 * k, x + 10 * k, y - 50 * k, x + 5 * k, y - 62 * k);
+  ctx.bezierCurveTo(x + 36 * k, y - 42 * k, x + 44 * k, y + 10 * k, x + 30 * k, y + 25 * k);
+  ctx.bezierCurveTo(x + 22 * k, y + 33 * k, x + 12 * k, y + 35 * k, x, y + 35 * k);
+  ctx.closePath(); ctx.fill();
+}
+function star(ctx, x, y, ro, ri, n) {
+  ctx.beginPath();
+  for (let i = 0; i < n * 2; i++) {
+    const r = i % 2 ? ri : ro, a = (i * Math.PI) / n - Math.PI / 2;
+    ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+  }
+  ctx.closePath(); ctx.fill();
+}
+function drawGHS(ctx, key, cx, cy, size) {
+  ctx.save();
+  ctx.translate(cx - size / 2, cy - size / 2);
+  ctx.scale(size / 256, size / 256);
+  // bingkai berlian merah
+  ctx.save(); ctx.translate(128, 128); ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#d0021b'; ctx.lineWidth = 14;
+  ctx.beginPath(); ctx.roundRect(-85, -85, 170, 170, 8); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
+  switch (key) {
+    case 'flammable':
+      flamePath(ctx, 128, 118, 1); ctx.fillRect(90, 160, 76, 10); break;
+    case 'oxidiser':
+      ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(128, 150, 23, 0, Math.PI * 2); ctx.stroke();
+      flamePath(ctx, 128, 104, 0.72); ctx.fillRect(98, 180, 60, 8); break;
+    case 'explosive':
+      ctx.beginPath(); ctx.arc(112, 150, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 6; ctx.lineCap = 'round';
+      for (let i = 0; i < 9; i++) {
+        const a = -Math.PI * 0.95 + i * 0.36, r1 = 14, r2 = 30 + (i % 2) * 14;
+        ctx.beginPath(); ctx.moveTo(142 + Math.cos(a) * r1, 112 + Math.sin(a) * r1);
+        ctx.lineTo(142 + Math.cos(a) * r2, 112 + Math.sin(a) * r2); ctx.stroke();
+      }
+      ctx.fillRect(160, 140, 10, 10); ctx.fillRect(150, 165, 8, 8); ctx.fillRect(84, 100, 9, 9); break;
+    case 'gas':
+      ctx.save(); ctx.translate(128, 132); ctx.rotate(-0.5);
+      ctx.beginPath(); ctx.roundRect(-24, -42, 48, 86, 22); ctx.fill();
+      ctx.fillRect(-10, -56, 20, 16); ctx.fillRect(-17, -64, 34, 9);
+      ctx.restore(); break;
+    case 'corrosive':
+      ctx.lineWidth = 5;
+      [[100, 82, 0.5], [156, 82, -0.5]].forEach(([x, y, r]) => {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(r); ctx.strokeRect(-8, -22, 16, 38); ctx.fillRect(-8, 2, 16, 14); ctx.restore();
+      });
+      [[110, 112], [110, 126], [146, 112], [146, 126]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); });
+      ctx.fillRect(72, 142, 46, 16); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(108, 142, 7, 0, 7); ctx.fill();
+      ctx.fillStyle = '#000'; ctx.fillRect(138, 142, 48, 14); ctx.fillRect(138, 134, 10, 10);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(148, 142, 6, 0, 7); ctx.fill();
+      ctx.fillStyle = '#000'; ctx.fillRect(72, 168, 114, 7); break;
+    case 'toxic':
+      ctx.beginPath(); ctx.ellipse(128, 98, 30, 28, 0, 0, 7); ctx.fill(); ctx.fillRect(112, 112, 32, 18);
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(117, 96, 7, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(139, 96, 7, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(128, 104); ctx.lineTo(123, 112); ctx.lineTo(133, 112); ctx.fill();
+      ctx.fillRect(119, 122, 3, 8); ctx.fillRect(126, 122, 3, 8); ctx.fillRect(133, 122, 3, 8);
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 12; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(90, 142); ctx.lineTo(166, 178); ctx.moveTo(166, 142); ctx.lineTo(90, 178); ctx.stroke(); break;
+    case 'irritant':
+      ctx.beginPath(); ctx.moveTo(115, 62); ctx.lineTo(141, 62); ctx.lineTo(134, 146); ctx.lineTo(122, 146); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(128, 168, 11, 0, 7); ctx.fill(); break;
+    case 'health':
+      ctx.beginPath(); ctx.arc(128, 74, 16, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(86, 182); ctx.quadraticCurveTo(86, 100, 128, 96); ctx.quadraticCurveTo(170, 100, 170, 182); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff'; star(ctx, 128, 142, 26, 10, 8); break;
+    case 'environment':
+      ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(100, 162); ctx.lineTo(104, 80);
+      ctx.moveTo(102, 112); ctx.lineTo(80, 94); ctx.moveTo(103, 100); ctx.lineTo(124, 84); ctx.moveTo(104, 88); ctx.lineTo(92, 70); ctx.stroke();
+      ctx.fillRect(72, 162, 60, 6);
+      ctx.beginPath(); ctx.ellipse(150, 146, 26, 11, 0, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(172, 146); ctx.lineTo(190, 133); ctx.lineTo(190, 159); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(134, 140); ctx.lineTo(142, 148); ctx.moveTo(142, 140); ctx.lineTo(134, 148); ctx.stroke(); break;
+  }
+  ctx.restore();
+}
+const GHS = [
+  { k: 'explosive', name: 'Meletup', ex: 'Bunga api, TNT', e: 'Bahan boleh meletup apabila terkena haba, geseran atau hentakan.' },
+  { k: 'flammable', name: 'Mudah terbakar', ex: 'Etanol (alkohol), petrol, aseton', e: 'Bahan mudah terbakar. Jauhkan daripada api dan sumber haba.' },
+  { k: 'oxidiser', name: 'Pengoksida', ex: 'Hidrogen peroksida, kalium manganat(VII)', e: 'Bahan membebaskan oksigen dan menyebabkan api menjadi lebih marak.' },
+  { k: 'gas', name: 'Gas mampat', ex: 'Tong gas oksigen, LPG, nitrogen', e: 'Gas disimpan pada tekanan tinggi dan boleh meletup jika dipanaskan.' },
+  { k: 'corrosive', name: 'Mengakis', ex: 'Asid sulfurik pekat, natrium hidroksida', e: 'Boleh memusnahkan kulit, mata dan logam.' },
+  { k: 'toxic', name: 'Bertoksik akut', ex: 'Merkuri, natrium sianida', e: 'Boleh menyebabkan keracunan serius atau maut walaupun dalam kuantiti kecil.' },
+  { k: 'irritant', name: 'Berbahaya', ex: 'Larutan ammonia cair, kalsium klorida', e: 'Boleh menyebabkan kerengsaan kulit atau mata, alahan dan pening.' },
+  { k: 'health', name: 'Bahaya kronik terhadap kesihatan', ex: 'Benzena, formaldehid (formalin)', e: 'Boleh memberi kesan jangka panjang seperti kanser atau kerosakan organ.' },
+  { k: 'environment', name: 'Berbahaya kepada persekitaran akuatik', ex: 'Kuprum(II) sulfat, merkuri', e: 'Toksik kepada hidupan akuatik. Jangan buang ke dalam singki.' },
+];
+const GHS_IMG = {};
+GHS.forEach(g => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  drawGHS(c.getContext('2d'), g.k, 128, 128, 256); GHS_IMG[g.k] = c.toDataURL();
+});
+
+/* =========================================================
+   DATA STESEN (berdasarkan DSKP Sains T1, SP 1.2.1 – 1.2.10)
+   ========================================================= */
+const EX = {
+  air: 'Pemadam api AIR', buih: 'Pemadam api BUIH', serbuk: 'Pemadam api SERBUK KERING',
+  co2: 'Pemadam api KARBON DIOKSIDA', selimut: 'Selimut kebakaran', pasir: 'Pasir kering'
+};
+const SINK = ['🚰 Boleh dibuang ke dalam singki', '🗑️ Tidak boleh – masukkan ke bekas sisa khas'];
+const TF = ['✅ Betul', '❌ Salah'];
+const CLASSES = ['Kelas A', 'Kelas B', 'Kelas C', 'Kelas D', 'Kelas E', 'Kelas F'];
+
+const STATIONS = [
+  {
+    id: 1, name: 'Peraturan Makmal', sp: 'SP 1.2.1', pos: [-8.2, 4], look: [-10, 4], pitch: -0.05,
+    flow: [
+      { type: 'learn', html: `
+        <p>Peraturan makmal dibuat untuk <b>melindungi diri sendiri dan rakan</b> daripada kemalangan. Perhatian khusus diberikan kepada keselamatan semasa mengendalikan <b>bahan kimia</b>.</p>
+        <ul>
+          <li>Masuk ke makmal hanya dengan kebenaran dan pengawasan guru.</li>
+          <li>Jangan makan, minum atau bermain di dalam makmal.</li>
+          <li>Pakai kot makmal dan cermin mata keselamatan. Ikat rambut yang panjang.</li>
+          <li>Baca label bahan kimia sebelum digunakan. Jangan rasa atau hidu bahan kimia secara terus.</li>
+          <li>Semasa mencairkan asid, <b>tambah asid ke dalam air</b> sedikit demi sedikit – bukan sebaliknya.</li>
+          <li>Jangan kembalikan lebihan bahan kimia ke dalam botol asal.</li>
+          <li>Laporkan semua kemalangan kepada guru dengan segera.</li>
+          <li>Tutup suis elektrik, paip gas dan paip air serta basuh tangan sebelum keluar.</li>
+        </ul>
+        <p>Aktiviti: Tentukan sama ada setiap pernyataan <b>Betul</b> atau <b>Salah</b>.</p>` },
+      { type: 'quiz', title: 'Betul atau Salah?', options: TF, shuffleOpts: false, questions: [
+        { q: 'Murid boleh masuk ke dalam makmal walaupun guru belum tiba.', a: TF[1], e: 'Murid hanya boleh masuk dengan kebenaran dan di bawah pengawasan guru.' },
+        { q: 'Makan dan minum di dalam makmal adalah dilarang.', a: TF[0], e: 'Makanan dan minuman boleh tercemar oleh bahan kimia.' },
+        { q: 'Rasa atau hidu bahan kimia secara terus untuk mengenal pastinya.', a: TF[1], e: 'Jangan sekali-kali merasa bahan kimia. Jika diarahkan guru, kipas wap perlahan-lahan ke arah hidung dengan tangan.' },
+        { q: 'Rambut yang panjang perlu diikat semasa menjalankan eksperimen.', a: TF[0], e: 'Rambut boleh terkena api penunu Bunsen atau bahan kimia.' },
+        { q: 'Mulut tabung uji dihalakan ke arah rakan semasa memanaskan bahan.', a: TF[1], e: 'Halakan mulut tabung uji ke arah yang jauh daripada diri sendiri dan orang lain.' },
+        { q: 'Baca label pada botol bahan kimia sebelum menggunakannya.', a: TF[0], e: 'Label memberi maklumat nama bahan dan simbol amaran bahayanya.' },
+        { q: 'Lebihan bahan kimia perlu dimasukkan semula ke dalam botol asal.', a: TF[1], e: 'Ini boleh mencemarkan bahan dalam botol. Buang lebihan mengikut arahan guru.' },
+        { q: 'Semasa mencairkan asid pekat, tambahkan air ke dalam asid.', a: TF[1], e: 'Sentiasa tambah ASID ke dalam AIR sedikit demi sedikit. Menambah air ke dalam asid boleh menyebabkan percikan asid panas.' },
+        { q: 'Laporkan semua kemalangan, walaupun kecil, kepada guru dengan segera.', a: TF[0], e: 'Kemalangan kecil boleh menjadi serius jika tidak dirawat.' },
+        { q: 'Berlari dan bermain di dalam makmal dibenarkan semasa rehat.', a: TF[1], e: 'Berlari boleh menyebabkan radas jatuh, pecah atau bahan kimia tertumpah.' },
+        { q: 'Basuh tangan dengan sabun selepas selesai eksperimen.', a: TF[0], e: 'Ini menanggalkan sisa bahan kimia yang mungkin melekat pada tangan.' },
+        { q: 'Tutup suis elektrik, paip gas dan paip air sebelum meninggalkan makmal.', a: TF[0], e: 'Ini mengelakkan kebakaran, kebocoran gas dan pembaziran.' },
+      ]},
+    ]
+  },
+  {
+    id: 2, name: 'Peralatan Keselamatan', sp: 'SP 1.2.2', pos: [8.2, 3.6], look: [10, 3.6], pitch: -0.1,
+    flow: [
+      { type: 'learn', html: `
+        <p>Klik pada peralatan di dinding kanan makmal untuk melihat fungsinya. Peralatan keselamatan terbahagi kepada dua kumpulan:</p>
+        <table class="t"><tr><th>🦺 Peralatan perlindungan diri</th><th>🏥 Peralatan keselamatan makmal sains</th></tr>
+        <tr><td>• Kot makmal<br>• Cermin mata keselamatan (goggle)<br>• Sarung tangan<br>• Topeng muka<br>• Kasut bertutup</td>
+        <td>• Kebuk wasap<br>• Stesen pencuci mata<br>• Pancuran keselamatan<br>• Kotak pertolongan cemas<br>• Alat pemadam api, selimut kebakaran, baldi pasir<br>• Pintu kecemasan</td></tr></table>` },
+      { type: 'quiz', title: 'Kenali peralatan keselamatan', questions: [
+        { q: 'Peralatan manakah yang melindungi mata daripada percikan bahan kimia?', options: ['Cermin mata keselamatan', 'Kot makmal', 'Sarung tangan', 'Topeng muka'], a: 'Cermin mata keselamatan', e: 'Cermin mata keselamatan (goggle) menutup mata dengan rapat.' },
+        { q: 'Eksperimen yang menghasilkan gas beracun perlu dijalankan di dalam ...', options: ['Kebuk wasap', 'Kotak pertolongan cemas', 'Singki', 'Almari bahan kimia'], a: 'Kebuk wasap', e: 'Kebuk wasap menyedut gas beracun keluar dari makmal.' },
+        { q: 'Bahan kimia terpercik ke dalam mata. Peralatan yang perlu digunakan dengan segera ialah ...', options: ['Stesen pencuci mata', 'Pancuran keselamatan', 'Kebuk wasap', 'Selimut kebakaran'], a: 'Stesen pencuci mata', e: 'Bilas mata dengan air mengalir di stesen pencuci mata.' },
+        { q: 'Bahan kimia tertumpah dalam kuantiti yang banyak ke atas badan dan pakaian. Peralatan yang sesuai ialah ...', options: ['Pancuran keselamatan', 'Stesen pencuci mata', 'Kebuk wasap', 'Sarung tangan'], a: 'Pancuran keselamatan', e: 'Pancuran keselamatan membilas seluruh badan dengan air yang banyak.' },
+        { q: 'Apakah fungsi kot makmal?', options: ['Melindungi kulit dan pakaian daripada tumpahan bahan kimia', 'Memanaskan badan', 'Menyimpan alat tulis', 'Mengelakkan gas beracun'], a: 'Melindungi kulit dan pakaian daripada tumpahan bahan kimia', e: 'Kot makmal menjadi lapisan pelindung badan.' },
+        { q: 'Yang manakah BUKAN peralatan perlindungan diri?', options: ['Kotak pertolongan cemas', 'Sarung tangan', 'Kot makmal', 'Cermin mata keselamatan'], a: 'Kotak pertolongan cemas', e: 'Kotak pertolongan cemas ialah peralatan keselamatan makmal, bukan dipakai oleh murid.' },
+        { q: 'Mengapakah murid perlu memakai kasut bertutup di dalam makmal?', options: ['Melindungi kaki daripada tumpahan bahan kimia dan serpihan kaca', 'Supaya kelihatan kemas', 'Supaya boleh berlari dengan laju', 'Supaya lantai tidak kotor'], a: 'Melindungi kaki daripada tumpahan bahan kimia dan serpihan kaca', e: 'Selipar atau sandal mendedahkan kaki kepada bahaya.' },
+      ]},
+    ]
+  },
+  {
+    id: 3, name: 'Radas Makmal', sp: 'SP 1.2.3 – 1.2.4', pos: [-4, 2.1], look: [-4, 0.4], pitch: -0.45,
+    flow: [
+      { type: 'learn', html: `
+        <p>👆 <b>Klik setiap radas di atas meja</b> untuk melihat nama dan fungsinya sebelum memulakan kuiz.</p>
+        <table class="t"><tr><th>Radas</th><th>Fungsi</th></tr>
+        <tr><td>Bikar</td><td>Mengisi, mencampur dan memanaskan cecair</td></tr>
+        <tr><td>Kelalang kon</td><td>Mengisi cecair; mulut sempit mengurangkan percikan semasa digoncang</td></tr>
+        <tr><td>Tabung uji</td><td>Mengisi dan memanaskan sedikit bahan kimia</td></tr>
+        <tr><td>Silinder penyukat</td><td>Mengukur isi padu cecair</td></tr>
+        <tr><td>Penunu Bunsen</td><td>Sumber haba untuk memanaskan bahan</td></tr>
+        <tr><td>Tungku kaki tiga</td><td>Menyokong kasa dawai dan radas semasa pemanasan</td></tr>
+        <tr><td>Kasa dawai</td><td>Meratakan haba dan menyokong radas semasa pemanasan</td></tr>
+        <tr><td>Corong turas</td><td>Memegang kertas turas untuk mengasingkan pepejal daripada cecair</td></tr>
+        <tr><td>Termometer</td><td>Mengukur suhu</td></tr>
+        <tr><td>Mangkuk penyejat</td><td>Menyejatkan cecair daripada larutan</td></tr>
+        <tr><td>Kaki retort</td><td>Memegang radas seperti buret dengan kukuh</td></tr>
+        <tr><td>Buret</td><td>Mengalirkan isi padu cecair dengan tepat</td></tr>
+        <tr><td>Pipet</td><td>Memindahkan isi padu cecair yang tetap dengan tepat</td></tr></table>
+        <h3>✏️ Ciri lukisan radas dan rajah saintifik</h3>
+        <ul><li>Garisan jelas, tajam dan berterusan.</li><li>Lukisan berbentuk 2 dimensi.</li>
+        <li>Label menggunakan garis label yang lurus dan tidak bersilang.</li>
+        <li>Kedudukan betul dan saiz berkadaran dengan struktur lain.</li></ul>` },
+      { type: 'quiz', title: 'Radas dan fungsinya', shuffleQ: true, options: ['Silinder penyukat', 'Penunu Bunsen', 'Tungku kaki tiga', 'Corong turas', 'Mangkuk penyejat', 'Termometer', 'Tabung uji', 'Kaki retort', 'Pipet', 'Bikar'],
+        pick: 4, questions: [
+        { q: 'Radas manakah digunakan untuk mengukur isi padu cecair?', a: 'Silinder penyukat' },
+        { q: 'Radas manakah merupakan sumber haba untuk memanaskan bahan?', a: 'Penunu Bunsen' },
+        { q: 'Radas manakah menyokong kasa dawai semasa pemanasan?', a: 'Tungku kaki tiga' },
+        { q: 'Radas manakah digunakan bersama kertas turas untuk mengasingkan pepejal daripada cecair?', a: 'Corong turas' },
+        { q: 'Radas manakah digunakan untuk menyejatkan larutan bagi mendapatkan hablur?', a: 'Mangkuk penyejat' },
+        { q: 'Radas manakah digunakan untuk mengukur suhu?', a: 'Termometer' },
+        { q: 'Radas manakah digunakan untuk mengisi dan memanaskan sedikit bahan kimia?', a: 'Tabung uji' },
+        { q: 'Radas manakah memegang buret dengan kukuh?', a: 'Kaki retort' },
+        { q: 'Radas manakah memindahkan isi padu cecair yang tetap (contoh 25 cm³) dengan tepat?', a: 'Pipet' },
+      ]},
+      { type: 'quiz', title: 'Lukisan radas saintifik', questions: [
+        { q: 'Lukisan radas saintifik hendaklah dalam bentuk ...', options: ['2 dimensi', '3 dimensi', 'Lakaran berwarna', 'Gambar foto'], a: '2 dimensi', e: 'Rajah saintifik dilukis dalam 2 dimensi.' },
+        { q: 'Antara berikut, yang manakah ciri lukisan rajah saintifik yang BETUL?', options: ['Garis label lurus dan tidak bersilang', 'Garisan putus-putus dan kabur', 'Saiz radas tidak perlu berkadaran', 'Garis label boleh bersilang'], a: 'Garis label lurus dan tidak bersilang', e: 'Garis label mesti lurus dan tidak bersilang antara satu sama lain.' },
+      ]},
+    ]
+  },
+  {
+    id: 4, name: 'Simbol Amaran Bahaya', sp: 'SP 1.2.5', pos: [-6, -5.0], look: [-6, -7], pitch: -0.1,
+    flow: [
+      { type: 'learn', html: `
+        <p>Botol bahan kimia di dalam almari dilabel dengan <b>simbol amaran bahaya mengikut kelas GHS</b>. Klik botol di dalam almari untuk melihat labelnya.</p>
+        <div class="ghs-grid">${GHS.map(g => `<div class="ghs-card"><img src="${GHS_IMG[g.k]}" alt=""><b>${g.name}</b>Contoh: ${g.ex}</div>`).join('')}</div>
+        <p class="hint">Sumber kelas: Sistem Global Harmonisasi (GHS), Pertubuhan Bangsa-Bangsa Bersatu.</p>` },
+      { type: 'quiz', title: 'Kenal pasti simbol', questions: () => {
+        const qs = shuffle(GHS.slice()).map(g => ({
+          q: 'Apakah nama simbol amaran bahaya ini?', img: GHS_IMG[g.k],
+          options: [g.name, ...shuffle(GHS.filter(x => x !== g).map(x => x.name)).slice(0, 3)],
+          a: g.name, e: `${g.e} Contoh: ${g.ex}.`
+        }));
+        return qs.concat([
+          { q: 'Botol asid sulfurik pekat patut dilabel dengan simbol ...', options: GHS.slice(3, 7).map(g => g.name), a: 'Mengakis', e: 'Asid pekat boleh memusnahkan kulit dan logam.' },
+          { q: 'Botol etanol (alkohol) patut dilabel dengan simbol ...', options: ['Mudah terbakar', 'Gas mampat', 'Mengakis', 'Meletup'], a: 'Mudah terbakar', e: 'Etanol mudah terbakar – jauhkan daripada api.' },
+          { q: 'Tong gas oksigen patut dilabel dengan simbol ...', options: ['Gas mampat', 'Bertoksik akut', 'Berbahaya', 'Mudah terbakar'], a: 'Gas mampat', e: 'Gas oksigen disimpan pada tekanan tinggi.' },
+        ]);
+      }},
+    ]
+  },
+  {
+    id: 5, name: 'Mengurus Kemalangan', sp: 'SP 1.2.6', pos: [4, 2.1], look: [4, 0.4], pitch: -0.45,
+    flow: [
+      { type: 'learn', html: `
+        <p>Lihat meja di hadapan anda – berlaku <b>tumpahan asid</b> dan <b>termometer merkuri pecah</b>! (Simulasi maya – dalam makmal sebenar, simulasi merkuri menggunakan bahan yang tidak berbahaya.)</p>
+        <p>Langkah umum apabila berlaku kemalangan:</p>
+        <ol><li>Bertenang dan <b>beritahu guru dengan segera</b>.</li>
+        <li>Jauhkan rakan daripada kawasan kemalangan.</li>
+        <li>Gunakan peralatan keselamatan yang betul.</li>
+        <li>Dapatkan rawatan lanjut jika perlu.</li></ol>
+        <p>Aktiviti: Susun langkah mengurus kemalangan mengikut <b>urutan yang betul</b>.</p>` },
+      { type: 'order', title: 'Susun langkah yang betul', scenarios: [
+        { icon: '🌡️', title: 'Termometer merkuri pecah', desc: 'Merkuri tertumpah di atas meja selepas termometer terjatuh.',
+          steps: ['Beritahu guru dan jauhkan rakan daripada kawasan tumpahan', 'Taburkan serbuk sulfur ke atas tumpahan merkuri', 'Kumpulkan campuran ke dalam bekas tertutup menggunakan berus dan penyodok', 'Serahkan bekas kepada guru untuk dilupuskan sebagai sisa khas'],
+          e: 'Serbuk sulfur bertindak balas dengan merkuri dan mengurangkan wap merkuri yang beracun.' },
+        { icon: '👁️', title: 'Bahan kimia terpercik ke mata', desc: 'Larutan terpercik ke mata rakan anda semasa eksperimen.',
+          steps: ['Jangan gosok mata dan beritahu guru dengan segera', 'Bawa rakan ke stesen pencuci mata', 'Bilas mata dengan air mengalir sekurang-kurangnya 15 minit', 'Dapatkan rawatan lanjut di klinik atau hospital'],
+          e: 'Menggosok mata boleh menyebabkan bahan kimia merebak dan mencederakan mata.' },
+        { icon: '🧪', title: 'Asid tertumpah di atas meja', desc: 'Sebuah bikar berisi asid cair terjatuh dan asid tertumpah di atas meja.',
+          steps: ['Beritahu guru dengan segera', 'Taburkan serbuk natrium hidrogen karbonat untuk meneutralkan asid', 'Lap kawasan tumpahan dengan kain basah', 'Buang sisa mengikut arahan guru dan basuh tangan'],
+          e: 'Natrium hidrogen karbonat ialah bes lemah yang meneutralkan asid dengan selamat.' },
+        { icon: '🔥', title: 'Pakaian terbakar', desc: 'Lengan baju rakan anda terkena api penunu Bunsen.',
+          steps: ['Jangan berlari – berhenti di tempat', 'Balut mangsa dengan selimut kebakaran (atau jatuh dan berguling)', 'Sejukkan kawasan yang melecur dengan air mengalir', 'Dapatkan rawatan lanjut'],
+          e: 'Berlari membekalkan lebih banyak oksigen dan menyebabkan api lebih marak.' },
+      ]},
+    ],
+    onComplete: () => spillGroup && (spillGroup.visible = false),
+  },
+  {
+    id: 6, name: 'Pembuangan Bahan ke Singki', sp: 'SP 1.2.7 – 1.2.8', pos: [0, -4.8], look: [0, -6.5], pitch: -0.35,
+    flow: [
+      { type: 'learn', html: `
+        <table class="t"><tr><th>🚰 BOLEH dibuang ke singki</th><th>🗑️ TIDAK BOLEH dibuang ke singki</th></tr>
+        <tr><td>• Bahan dengan nilai pH antara <b>5 hingga 9</b><br>• Cecair atau larutan yang <b>cair</b> (kepekatan rendah) dan tidak berbahaya<br><br>Contoh: larutan garam cair, larutan gula, air suling</td>
+        <td>• Sisa pepejal (kaca pecah, kertas turas)<br>• Logam berat (merkuri, plumbum)<br>• Bahan toksik<br>• Bahan buangan radioaktif<br>• Bahan meruap dan bahan reaktif<br>• Sisa organik (sisa tumbuhan, bangkai haiwan)<br>• pH kurang daripada 5 atau lebih daripada 9<br>• Pelarut organik dan bahan kimia (asid, gris, minyak, cat minyak, hidrogen peroksida)</td></tr></table>
+        <p>Aktiviti: Tentukan sama ada setiap bahan boleh dibuang ke dalam singki.</p>` },
+      { type: 'quiz', title: 'Singki atau bekas sisa khas?', options: SINK, shuffleOpts: false, shuffleQ: true, questions: [
+        { q: 'Larutan natrium klorida (garam) yang cair', a: SINK[0], e: 'pH hampir 7, cair dan tidak berbahaya.' },
+        { q: 'Serpihan kaca bikar yang pecah', a: SINK[1], e: 'Sisa pepejal – masukkan ke dalam bekas kaca pecah.' },
+        { q: 'Merkuri daripada termometer yang pecah', a: SINK[1], e: 'Logam berat dan toksik – perlu dilupuskan sebagai sisa khas.' },
+        { q: 'Larutan gula', a: SINK[0], e: 'Neutral, cair dan tidak berbahaya.' },
+        { q: 'Minyak masak terpakai', a: SINK[1], e: 'Minyak dan gris boleh menyumbat paip dan mencemarkan air.' },
+        { q: 'Asid hidroklorik pekat (pH 1)', a: SINK[1], e: 'pH kurang daripada 5 – mengakis paip dan mencemarkan alam sekitar.' },
+        { q: 'Air suling selepas membilas radas', a: SINK[0], e: 'Air suling selamat dibuang ke singki.' },
+        { q: 'Larutan natrium hidroksida pekat (pH 13)', a: SINK[1], e: 'pH lebih daripada 9 – bahan mengakis.' },
+        { q: 'Sisa daun dan bangkai serangga daripada eksperimen', a: SINK[1], e: 'Sisa organik boleh menyumbat paip dan mereput.' },
+        { q: 'Etanol (alkohol)', a: SINK[1], e: 'Bahan meruap dan mudah terbakar.' },
+        { q: 'Cat minyak', a: SINK[1], e: 'Pelarut organik dan bahan kimia mencemarkan air.' },
+        { q: 'Larutan kalium nitrat yang sangat cair (pH 7)', a: SINK[0], e: 'Kepekatan rendah dan pH dalam julat 5 hingga 9.' },
+      ]},
+    ]
+  },
+  {
+    id: 7, name: 'Kelas Api & Pemadam Api', sp: 'SP 1.2.9 – 1.2.10', pos: [6.6, -4.4], look: [6.6, -7], pitch: -0.2,
+    flow: [
+      { type: 'learn', html: `
+        <p>🔥 <b>Segi tiga api</b>: api memerlukan <b>bahan api</b>, <b>oksigen</b> dan <b>haba</b>. Buang salah satu – api padam.</p>
+        <h3>Kelas api</h3>
+        <table class="t"><tr><th>Kelas</th><th>Jenis bahan</th><th>Contoh</th></tr>
+        <tr><td><b>A</b></td><td>Pepejal biasa</td><td>Kayu, kertas, kain, plastik</td></tr>
+        <tr><td><b>B</b></td><td>Cecair mudah terbakar</td><td>Petrol, minyak tanah, alkohol, cat</td></tr>
+        <tr><td><b>C</b></td><td>Gas mudah terbakar</td><td>LPG, metana, butana</td></tr>
+        <tr><td><b>D</b></td><td>Logam</td><td>Natrium, kalium, magnesium</td></tr>
+        <tr><td><b>E</b></td><td>Peralatan elektrik</td><td>Pendawaian, suis, komputer</td></tr>
+        <tr><td><b>F</b></td><td>Minyak / lemak masak</td><td>Minyak masak dalam kuali</td></tr></table>
+        <h3>Jenis pemadam api</h3>
+        <table class="t"><tr><th>Jenis</th><th>Label warna</th><th>Sesuai untuk kelas</th><th>Kelebihan</th><th>Kekurangan</th></tr>
+        <tr><td>Air</td><td><span class="sw" style="background:#dc2626"></span>Merah</td><td>A</td><td>Murah; menyejukkan bahan api</td><td>Tidak boleh untuk api elektrik (renjatan) dan api minyak (merebakkan api)</td></tr>
+        <tr><td>Buih</td><td><span class="sw" style="background:#f5e6b8"></span>Krim</td><td>A, B</td><td>Membentuk lapisan yang menyekat oksigen di atas cecair</td><td>Tidak sesuai untuk api elektrik; meninggalkan sisa</td></tr>
+        <tr><td>Serbuk kering</td><td><span class="sw" style="background:#2563eb"></span>Biru</td><td>A, B, C, E</td><td>Pelbagai guna</td><td>Meninggalkan sisa serbuk; boleh merosakkan alat elektronik; mengaburkan penglihatan</td></tr>
+        <tr><td>Karbon dioksida</td><td><span class="sw" style="background:#111"></span>Hitam</td><td>B, E</td><td>Tiada sisa; selamat untuk peralatan elektrik</td><td>Muncung sangat sejuk; kurang berkesan di kawasan terbuka; boleh menyesakkan nafas di ruang sempit</td></tr></table>
+        <p class="hint">Jangka hayat dan tarikh pemeriksaan tertera pada label setiap alat pemadam api – rujuk buku teks dan guru anda.</p>
+        <p>🟥 <b>Selimut kebakaran</b> – untuk api minyak masak (Kelas F) dan pakaian terbakar. ⏳ <b>Pasir kering</b> – untuk api logam kecil (Kelas D) dan tumpahan cecair kecil.</p>
+        <h3>Tatacara menggunakan alat pemadam api (T-H-P-S)</h3>
+        <p><b>T</b>arik pin → <b>H</b>alakan muncung ke pangkal api → <b>P</b>icit pemegang → <b>S</b>apu dari kiri ke kanan</p>` },
+      { type: 'quiz', title: 'Bahagian A: Kenal pasti kelas api', options: CLASSES, shuffleOpts: false, shuffleQ: true, questions: [
+        { q: 'Kain langsir terbakar.', a: 'Kelas A', e: 'Kain ialah bahan pepejal biasa.' },
+        { q: 'Petrol yang tertumpah terbakar.', a: 'Kelas B', e: 'Petrol ialah cecair mudah terbakar.' },
+        { q: 'Gas metana dari paip penunu Bunsen terbakar.', a: 'Kelas C', e: 'Metana ialah gas mudah terbakar.' },
+        { q: 'Pita magnesium terbakar.', a: 'Kelas D', e: 'Magnesium ialah logam.' },
+        { q: 'Suis elektrik terbakar.', a: 'Kelas E', e: 'Melibatkan peralatan elektrik.' },
+        { q: 'Minyak masak dalam kuali terbakar.', a: 'Kelas F', e: 'Melibatkan minyak atau lemak masak.' },
+      ]},
+      { type: 'quiz', title: 'Bahagian B: Pilih alat yang sesuai', options: Object.values(EX), questions: [
+        { q: '🗑️ Kertas di dalam tong sampah terbakar (Kelas A).', a: [EX.air, EX.buih, EX.serbuk], e: 'Air, buih dan serbuk kering sesuai untuk Kelas A. Air paling murah dan menyejukkan bahan api.' },
+        { q: '🍶 Alkohol tertumpah dan terbakar di atas meja (Kelas B).', a: [EX.buih, EX.serbuk, EX.co2], e: 'JANGAN guna air – api cecair akan merebak. Buih, serbuk kering atau CO₂ sesuai.' },
+        { q: '🖥️ Wayar plag komputer terbakar (Kelas E).', a: [EX.co2, EX.serbuk], e: 'JANGAN guna air atau buih – risiko renjatan elektrik. CO₂ paling sesuai kerana tiada sisa.' },
+        { q: '🍳 Minyak masak dalam kuali terbakar (Kelas F).', a: [EX.selimut], e: 'Tutup kuali dengan selimut kebakaran untuk menyekat oksigen. JANGAN sekali-kali guna air!' },
+        { q: '🔩 Serpihan logam natrium terbakar (Kelas D).', a: [EX.pasir], e: 'Gunakan pasir kering (atau pemadam serbuk kering khas Kelas D). Air bertindak balas dengan natrium dengan sangat cergas.' },
+        { q: '🔥 Gas dari paip penunu Bunsen yang bocor terbakar (Kelas C).', a: [EX.serbuk], e: 'Tutup injap gas utama dahulu jika selamat, kemudian guna pemadam api serbuk kering.' },
+      ]},
+      { type: 'order', title: 'Bahagian C: Tatacara menggunakan alat pemadam api', scenarios: [
+        { icon: '🧯', title: 'Gunakan alat pemadam api', desc: 'Guru meminta anda menunjukkan cara menggunakan alat pemadam api.',
+          steps: ['Tarik pin keselamatan', 'Halakan muncung ke pangkal api', 'Picit pemegang', 'Sapu muncung dari kiri ke kanan'],
+          e: 'Halakan ke pangkal api kerana di situlah bahan api sedang terbakar.' },
+      ]},
+    ],
+    onComplete: () => fireGroup && (fireGroup.visible = false),
+  },
+];
+const stationById = id => STATIONS.find(s => s.id === id);
+
+/* =========================================================
+   THREE.JS: ADEGAN
+   ========================================================= */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+$('#app').appendChild(renderer.domElement);
+const canvas = renderer.domElement;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdfe9f3);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 100);
+camera.rotation.order = 'YXZ';
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa3ad, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(4, 10, 6); scene.add(sun);
+scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+
+const matCache = {};
+const M = (c, o = {}) => {
+  const key = c + JSON.stringify(o);
+  return matCache[key] || (matCache[key] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...o }));
+};
+function mesh(geo, mat, x = 0, y = 0, z = 0, parent = scene) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m;
+}
+const boxG = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const cylG = (rt, rb, h, s = 20) => new THREE.CylinderGeometry(rt, rb, h, s);
+const V2 = (x, y) => new THREE.Vector2(x, y);
+const lathe = (pts, m, parent, seg = 28) => { const o = new THREE.Mesh(new THREE.LatheGeometry(pts.map(p => V2(p[0], p[1])), seg), m); parent.add(o); return o; };
+
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'); draw(ctx, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.userData = { canvas: c, ctx }; return t;
+}
+function wrapLines(ctx, text, maxW) {
+  const words = text.split(' '), lines = []; let line = '';
+  words.forEach(w => { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; });
+  if (line) lines.push(line); return lines;
+}
+function plane(w, h, tex, x, y, z, ry = 0, parent = scene) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  m.position.set(x, y, z); m.rotation.y = ry; parent.add(m); return m;
+}
+function textSprite(text, { size = 40, bg = 'rgba(15,23,42,.85)', color = '#fff', h = 0.28 } = {}) {
+  const pad = 18; const tmp = document.createElement('canvas').getContext('2d');
+  tmp.font = `600 ${size}px Segoe UI, Arial`;
+  const w = Math.ceil(tmp.measureText(text).width) + pad * 2, H = size + pad * 1.4;
+  const tex = canvasTex(w, H, (c) => {
+    c.fillStyle = bg; c.beginPath(); c.roundRect(0, 0, w, H, 16); c.fill();
+    c.font = `600 ${size}px Segoe UI, Arial`; c.fillStyle = color; c.textBaseline = 'middle'; c.fillText(text, pad, H / 2 + 2);
+  });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true }));
+  s.scale.set(h * w / H, h, 1); return s;
+}
+
+/* ---------- Interaksi & halangan ---------- */
+const interactive = [];
+const obstacles = [];
+const block = (x1, x2, z1, z2) => obstacles.push({ x1: Math.min(x1, x2), x2: Math.max(x1, x2), z1: Math.min(z1, z2), z2: Math.max(z1, z2) });
+function info(obj, name, text, station) { obj.userData.info = { name, text, station }; interactive.push(obj); return obj; }
+function trigger(obj, id) { obj.userData.stationId = id; interactive.push(obj); return obj; }
+
+/* =========================================================
+   BILIK MAKMAL
+   ========================================================= */
+const RW = 10, RD = 7, RH = 3.4;
+{
+  const floorTex = canvasTex(512, 512, (c, w, h) => {
+    c.fillStyle = '#dfe3e8'; c.fillRect(0, 0, w, h);
+    const s = w / 4;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) { c.fillStyle = '#cfd5dc'; c.fillRect(i * s, j * s, s, s); }
+    c.strokeStyle = '#b8bfc8'; c.lineWidth = 3;
+    for (let i = 0; i <= 4; i++) { c.beginPath(); c.moveTo(i * s, 0); c.lineTo(i * s, h); c.stroke(); c.beginPath(); c.moveTo(0, i * s); c.lineTo(w, i * s); c.stroke(); }
+  });
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(10, 7);
+  const floor = mesh(new THREE.PlaneGeometry(RW * 2, RD * 2), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85 }));
+  floor.rotation.x = -Math.PI / 2;
+
+  const ceil = mesh(new THREE.PlaneGeometry(RW * 2, RD * 2), M(0xf8fafc), 0, RH, 0); ceil.rotation.x = Math.PI / 2;
+  for (let x = -7.5; x <= 7.5; x += 5) for (let z = -4.5; z <= 4.5; z += 4.5) {
+    const p = mesh(new THREE.PlaneGeometry(1.6, 0.6), new THREE.MeshBasicMaterial({ color: 0xffffff }), x, RH - 0.01, z); p.rotation.x = Math.PI / 2;
+  }
+  const wallM = M(0xf3f0e6), stripeM = M(0x4f9da6), skirtM = M(0x475569);
+  [[0, -RD - 0.05, RW * 2 + 0.2, 0.1], [0, RD + 0.05, RW * 2 + 0.2, 0.1]].forEach(([x, z, w, d]) => {
+    mesh(boxG(w, RH, d), wallM, x, RH / 2, z); mesh(boxG(w, 0.12, d + 0.04), stripeM, x, 1.05, z); mesh(boxG(w, 0.12, d + 0.04), skirtM, x, 0.06, z);
+  });
+  [[-RW - 0.05, 0], [RW + 0.05, 0]].forEach(([x, z]) => {
+    mesh(boxG(0.1, RH, RD * 2), wallM, x, RH / 2, z); mesh(boxG(0.14, 0.12, RD * 2), stripeM, x, 1.05, z); mesh(boxG(0.14, 0.12, RD * 2), skirtM, x, 0.06, z);
+  });
+
+  // Pintu & tanda keluar (dinding hadapan)
+  mesh(boxG(1.4, 2.3, 0.08), M(0x334155), 0, 1.15, RD - 0.01);
+  mesh(boxG(1.2, 2.2, 0.06), M(0x9a6b3f), 0, 1.1, RD - 0.04);
+  mesh(new THREE.SphereGeometry(0.04, 12, 12), M(0xd4d4d8, { metalness: 0.8, roughness: 0.3 }), 0.45, 1.05, RD - 0.09);
+  const exitTex = canvasTex(512, 160, (c, w, h) => { c.fillStyle = '#15803d'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = 'bold 70px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🏃 KELUAR', w / 2, h / 2 + 4); });
+  plane(0.9, 0.28, exitTex, 0, 2.55, RD - 0.07, Math.PI);
+
+  // Tingkap
+  [-6, 6].forEach(x => {
+    mesh(boxG(3.2, 1.4, 0.06), M(0xe2e8f0), x, 1.95, RD - 0.02);
+    const g = mesh(new THREE.PlaneGeometry(3, 1.2), new THREE.MeshBasicMaterial({ color: 0xbfe3ff }), x, 1.95, RD - 0.06); g.rotation.y = Math.PI;
+    mesh(boxG(0.05, 1.2, 0.05), M(0xe2e8f0), x, 1.95, RD - 0.07);
+  });
+
+  // Papan putih
+  const wbTex = canvasTex(1024, 420, (c, w, h) => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#1e3a8a'; c.font = 'bold 58px Segoe UI'; c.textAlign = 'center'; c.fillText('SELAMAT DATANG KE', w / 2, 90); c.fillText('MAKMAL SAINS MAYA', w / 2, 160);
+    c.fillStyle = '#0f766e'; c.font = '38px Segoe UI'; c.fillText('Sains Tingkatan 1 • 1.2 Makmal Sains dan Langkah Keselamatan', w / 2, 240);
+    c.fillStyle = '#dc2626'; c.font = 'bold 40px Segoe UI'; c.fillText('Lawati Stesen 1 hingga 7 🧪🥽🧯', w / 2, 330);
+  });
+  mesh(boxG(0.06, 1.5, 3.4), M(0x94a3b8), -RW + 0.03, 1.75, -0.5);
+  plane(3.2, 1.3, wbTex, -RW + 0.07, 1.75, -0.5, Math.PI / 2);
+}
+
+/* ---------- Meja makmal ---------- */
+function labBench(cx, cz, w, d) {
+  mesh(boxG(w - 0.1, 0.85, d - 0.1), M(0xb08455), cx, 0.425, cz);
+  mesh(boxG(w, 0.05, d), M(0x1f2937, { roughness: 0.4 }), cx, 0.875, cz);
+  for (let i = 0; i < 3; i++) mesh(boxG(0.02, 0.6, 0.02), M(0x6b4a2b), cx - w / 2 + (i + 0.5) * w / 3, 0.45, cz + d / 2 - 0.04);
+  block(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2);
+  [-1.2, 0, 1.2].forEach(dx => {
+    const sx = cx + dx, sz = cz - d / 2 - 0.45;
+    mesh(cylG(0.17, 0.17, 0.05), M(0x2563eb), sx, 0.62, sz);
+    mesh(cylG(0.03, 0.03, 0.6, 8), M(0x64748b, { metalness: 0.6 }), sx, 0.3, sz);
+    mesh(cylG(0.18, 0.18, 0.02), M(0x64748b, { metalness: 0.6 }), sx, 0.01, sz);
+    block(sx - 0.2, sx + 0.2, sz - 0.2, sz + 0.2);
+  });
+}
+labBench(-4, 0.4, 4, 1.4);
+labBench(4, 0.4, 4, 1.4);
+const TOP = 0.9;
+
+/* =========================================================
+   STESEN 1: POSTER PERATURAN
+   ========================================================= */
+function poster({ w, h, title, color, lines, px = 512 }) {
+  return canvasTex(px, Math.round(px * h / w), (c, W, H) => {
+    c.fillStyle = '#fffef7'; c.fillRect(0, 0, W, H);
+    c.fillStyle = color; c.fillRect(0, 0, W, H * 0.14);
+    c.fillStyle = '#fff'; c.font = `bold ${Math.round(W * 0.065)}px Segoe UI`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(title, W / 2, H * 0.07);
+    c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = '#1e293b';
+    const fs = Math.round(W * 0.045); c.font = `${fs}px Segoe UI`;
+    let y = H * 0.18;
+    lines.forEach(l => { wrapLines(c, l, W * 0.86).forEach((t, i) => { c.fillText(t, W * 0.07 + (i ? fs * 1.3 : 0), y); y += fs * 1.25; }); y += fs * 0.45; });
+    c.strokeStyle = color; c.lineWidth = 10; c.strokeRect(5, 5, W - 10, H - 10);
+  });
+}
+{
+  const tex = poster({ w: 1.6, h: 2.1, title: 'PERATURAN MAKMAL', color: '#1d4ed8', px: 640, lines: [
+    '1. Masuk hanya dengan kebenaran guru',
+    '2. Jangan makan, minum atau bermain',
+    '3. Pakai kot makmal & cermin mata keselamatan',
+    '4. Ikat rambut yang panjang',
+    '5. Baca label sebelum guna bahan kimia',
+    '6. Jangan rasa atau hidu bahan kimia secara terus',
+    '7. Tambah ASID ke dalam AIR, bukan sebaliknya',
+    '8. Laporkan kemalangan kepada guru dengan segera',
+    '9. Basuh tangan selepas eksperimen',
+  ]});
+  mesh(boxG(0.04, 2.2, 1.7), M(0x1d4ed8), -RW + 0.02, 1.6, 4);
+  trigger(plane(1.6, 2.1, tex, -RW + 0.05, 1.6, 4, Math.PI / 2), 1);
+}
+
+/* =========================================================
+   STESEN 2: PERALATAN KESELAMATAN (dinding kanan)
+   ========================================================= */
+function greenSign(text, w = 1.1) {
+  return canvasTex(640, 150, (c, W, H) => {
+    c.fillStyle = '#15803d'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff'; c.font = 'bold 52px Segoe UI';
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, W / 2, H / 2 + 3);
+  });
+}
+{
+  const X = RW, F = -Math.PI / 2; // menghadap -x
+  const head = canvasTex(900, 140, (c, W, H) => { c.fillStyle = '#0f766e'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff'; c.font = 'bold 62px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('PERALATAN KESELAMATAN', W / 2, H / 2 + 3); });
+  trigger(plane(2.6, 0.4, head, X - 0.04, 2.75, 3.8, F), 2);
+
+  // Kot makmal di penyangkut
+  const coat = new THREE.Group(); coat.position.set(X - 0.12, 1.45, 6.1); scene.add(coat);
+  mesh(boxG(0.1, 0.9, 0.5), M(0xffffff), 0, 0, 0, coat);
+  mesh(boxG(0.09, 0.75, 0.12), M(0xf1f5f9), 0, 0.02, -0.3, coat).rotation.x = 0.12;
+  mesh(boxG(0.09, 0.75, 0.12), M(0xf1f5f9), 0, 0.02, 0.3, coat).rotation.x = -0.12;
+  mesh(boxG(0.11, 0.12, 0.22), M(0xe2e8f0), 0, 0.42, 0, coat);
+  mesh(cylG(0.015, 0.015, 0.12, 8), M(0x64748b), 0.06, 0.5, 0, coat).rotation.z = Math.PI / 2;
+  info(coat, 'Kot makmal', 'Peralatan perlindungan diri. Melindungi kulit dan pakaian daripada tumpahan bahan kimia.', 2);
+
+  // Meja kecil: goggle, sarung tangan, topeng muka
+  mesh(boxG(0.7, 0.85, 1.1), M(0xe5e7eb), X - 0.4, 0.425, 5.0); block(X - 0.8, X, 4.4, 5.6);
+  const gog = new THREE.Group(); gog.position.set(X - 0.4, TOP - 0.02 + 0.04, 4.7); scene.add(gog);
+  [-0.06, 0.06].forEach(dz => { const l = mesh(cylG(0.05, 0.05, 0.04, 20), new THREE.MeshStandardMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.7 }), 0, 0.03, dz, gog); l.rotation.z = Math.PI / 2; });
+  mesh(boxG(0.03, 0.03, 0.26), M(0x1d4ed8), 0, 0.03, 0, gog);
+  info(gog, 'Cermin mata keselamatan (goggle)', 'Peralatan perlindungan diri. Melindungi mata daripada percikan bahan kimia dan serpihan kaca.', 2);
+  const glv = new THREE.Group(); glv.position.set(X - 0.45, TOP - 0.02, 5.05); scene.add(glv);
+  [0, 0.14].forEach(dz => { mesh(boxG(0.18, 0.025, 0.1), M(0x3b82f6), 0, 0.015, dz, glv); for (let f = 0; f < 4; f++) mesh(boxG(0.07, 0.02, 0.018), M(0x3b82f6), -0.12, 0.015, dz - 0.035 + f * 0.023, glv); });
+  info(glv, 'Sarung tangan', 'Peralatan perlindungan diri. Melindungi tangan daripada bahan kimia yang mengakis atau panas.', 2);
+  const mask = new THREE.Group(); mask.position.set(X - 0.4, TOP - 0.02, 5.4); scene.add(mask);
+  const mk = mesh(new THREE.SphereGeometry(0.08, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), M(0xffffff), 0, 0, 0, mask); mk.scale.set(1, 0.6, 1.2);
+  info(mask, 'Topeng muka', 'Peralatan perlindungan diri. Mengelakkan habuk atau wap bahan kimia daripada tersedut.', 2);
+
+  // Kotak pertolongan cemas
+  const fa = new THREE.Group(); fa.position.set(X - 0.1, 1.6, 4.05); scene.add(fa);
+  mesh(boxG(0.16, 0.4, 0.5), M(0xffffff), 0, 0, 0, fa);
+  mesh(boxG(0.01, 0.24, 0.07), M(0x16a34a), -0.085, 0, 0, fa); mesh(boxG(0.01, 0.07, 0.24), M(0x16a34a), -0.085, 0, 0, fa);
+  info(fa, 'Kotak pertolongan cemas', 'Mengandungi peralatan seperti kapas, pembalut dan plaster untuk rawatan awal kecederaan kecil.', 2);
+
+  // Stesen pencuci mata
+  const ew = new THREE.Group(); ew.position.set(X - 0.4, 0, 3.0); scene.add(ew);
+  mesh(cylG(0.06, 0.08, 0.95), M(0x16a34a), 0, 0.475, 0, ew);
+  lathe([[0, 0], [0.18, 0.02], [0.24, 0.1], [0.25, 0.11]], M(0xfacc15, { side: THREE.DoubleSide }), ew).position.y = 0.95;
+  [-0.07, 0.07].forEach(dz => mesh(cylG(0.02, 0.03, 0.06, 10), M(0x16a34a), 0, 1.0, dz, ew));
+  info(ew, 'Stesen pencuci mata', 'Digunakan untuk membilas mata dengan air mengalir jika terkena bahan kimia (sekurang-kurangnya 15 minit).', 2);
+  plane(1.0, 0.24, greenSign('👁️ PENCUCI MATA'), X - 0.04, 1.9, 3.0, F);
+  block(X - 0.7, X, 2.7, 3.3);
+
+  // Pancuran keselamatan
+  const sh = new THREE.Group(); sh.position.set(X - 0.1, 0, 1.6); scene.add(sh);
+  const pipeM = M(0x16a34a, { metalness: 0.3 });
+  mesh(cylG(0.03, 0.03, 2.7, 10), pipeM, 0, 1.35, 0, sh);
+  mesh(cylG(0.03, 0.03, 0.6, 10), pipeM, -0.3, 2.68, 0, sh).rotation.z = Math.PI / 2;
+  lathe([[0.02, 0], [0.04, 0], [0.16, -0.12], [0.17, -0.13]], M(0xfacc15, { side: THREE.DoubleSide }), sh).position.set(-0.6, 2.7, 0);
+  mesh(cylG(0.006, 0.006, 0.7, 6), M(0x64748b), -0.45, 2.3, 0, sh);
+  const tri = mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 3), M(0x16a34a), -0.45, 1.92, 0, sh); tri.rotation.z = Math.PI / 2;
+  info(sh, 'Pancuran keselamatan', 'Tarik pemegang untuk membilas seluruh badan dengan air jika bahan kimia tertumpah dalam kuantiti yang banyak.', 2);
+  plane(1.2, 0.24, greenSign('🚿 PANCURAN KESELAMATAN'), X - 0.04, 2.2, 1.0, F);
+
+  // Kebuk wasap (dinding kiri)
+  const fh = new THREE.Group(); fh.position.set(-RW + 0.5, 0, -4); scene.add(fh);
+  mesh(boxG(0.95, 0.85, 1.8), M(0xd1d5db), 0, 0.425, 0, fh);
+  mesh(boxG(0.95, 0.06, 1.8), M(0x1f2937), 0, 0.88, 0, fh);
+  mesh(boxG(0.95, 1.2, 0.08), M(0xe5e7eb), 0, 1.5, -0.86, fh); mesh(boxG(0.95, 1.2, 0.08), M(0xe5e7eb), 0, 1.5, 0.86, fh);
+  mesh(boxG(0.1, 1.2, 1.8), M(0xe5e7eb), -0.43, 1.5, 0, fh);
+  mesh(boxG(0.95, 0.35, 1.8), M(0xe5e7eb), 0, 2.27, 0, fh);
+  const sash = mesh(boxG(0.02, 0.7, 1.65), new THREE.MeshStandardMaterial({ color: 0xbfdbfe, transparent: true, opacity: 0.3 }), 0.46, 1.6, 0, fh);
+  mesh(cylG(0.25, 0.25, 1.0, 16), M(0x94a3b8), -0.1, 2.9, 0, fh);
+  const fhTex = canvasTex(512, 110, (c, W, H) => { c.fillStyle = '#facc15'; c.fillRect(0, 0, W, H); c.fillStyle = '#111'; c.font = 'bold 54px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('KEBUK WASAP', W / 2, H / 2 + 3); });
+  plane(1.0, 0.2, fhTex, 0.48, 2.27, 0, Math.PI / 2, fh);
+  info(fh, 'Kebuk wasap', 'Peralatan keselamatan makmal. Eksperimen yang menghasilkan gas beracun atau berbau kuat dijalankan di sini; kipas menyedut gas keluar.', 2);
+  block(-RW, -RW + 1.0, -4.95, -3.05);
+}
+
+/* =========================================================
+   STESEN 3: RADAS DI ATAS MEJA A
+   ========================================================= */
+const glass = new THREE.MeshStandardMaterial({ color: 0xd6efff, transparent: true, opacity: 0.38, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false });
+const liq = c => new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: 0.8, roughness: 0.2 });
+const metal = M(0x9ca3af, { metalness: 0.7, roughness: 0.35 });
+const SC = 1.7;
+function apparatus(x, z, build, name, text, station = 3) {
+  const g = new THREE.Group(); g.position.set(x, TOP, z); g.scale.setScalar(SC); scene.add(g);
+  build(g); if (name) info(g, name, text, station); return g;
+}
+{
+  apparatus(-5.6, 0.8, g => {
+    lathe([[0, 0], [0.06, 0], [0.064, 0.008], [0.064, 0.13], [0.07, 0.136]], glass, g);
+    mesh(cylG(0.059, 0.059, 0.06, 24), liq(0x3b82f6), 0, 0.032, 0, g);
+  }, 'Bikar', 'Mengisi, mencampur dan memanaskan cecair dalam kuantiti yang banyak.');
+
+  apparatus(-5.0, 0.8, g => {
+    lathe([[0, 0], [0.075, 0], [0.078, 0.01], [0.024, 0.12], [0.022, 0.13], [0.022, 0.18], [0.027, 0.185]], glass, g);
+    lathe([[0, 0.004], [0.072, 0.004], [0.074, 0.012], [0.052, 0.05], [0, 0.05]], liq(0xf59e0b), g);
+    const fun = new THREE.Group(); fun.position.y = 0.15; g.add(fun);
+    lathe([[0.005, 0], [0.007, 0], [0.007, 0.07], [0.065, 0.14], [0.067, 0.145]], glass, fun);
+    mesh(new THREE.ConeGeometry(0.055, 0.06, 20, 1, true), M(0xffffff, { side: THREE.DoubleSide }), 0, 0.115, 0, fun).rotation.x = Math.PI;
+    info(fun, 'Corong turas', 'Memegang kertas turas untuk mengasingkan pepejal daripada cecair (penurasan).', 3);
+  }, 'Kelalang kon', 'Mengisi cecair. Mulutnya yang sempit mengurangkan percikan semasa digoncang, contohnya dalam pentitratan.');
+
+  apparatus(-4.35, 0.8, g => {
+    const wood = M(0xa16207);
+    mesh(boxG(0.28, 0.012, 0.07), wood, 0, 0.1, 0, g); mesh(boxG(0.28, 0.012, 0.08), wood, 0, 0.006, 0, g);
+    mesh(boxG(0.012, 0.11, 0.07), wood, -0.14, 0.055, 0, g); mesh(boxG(0.012, 0.11, 0.07), wood, 0.14, 0.055, 0, g);
+    [0xef4444, 0x22c55e, 0x3b82f6, 0xa855f7].forEach((c, i) => {
+      const t = new THREE.Group(); t.position.set(-0.09 + i * 0.06, 0.015, 0); g.add(t);
+      lathe([[0, 0], [0.008, 0.002], [0.012, 0.01], [0.012, 0.16], [0.013, 0.162]], glass, t);
+      mesh(cylG(0.0105, 0.0105, 0.05, 12), liq(c), 0, 0.035, 0, t);
+      info(t, 'Tabung uji', 'Mengisi dan memanaskan sedikit bahan kimia. Diletakkan di atas rak tabung uji.', 3);
+    });
+  }, 'Rak tabung uji', 'Tempat meletakkan tabung uji supaya tidak tumbang.');
+
+  apparatus(-3.75, 0.8, g => {
+    mesh(cylG(0.045, 0.045, 0.012, 6), M(0x1e40af), 0, 0.006, 0, g);
+    lathe([[0, 0.012], [0.022, 0.012], [0.022, 0.3], [0.028, 0.306]], glass, g);
+    mesh(cylG(0.02, 0.02, 0.15, 16), liq(0x10b981), 0, 0.088, 0, g);
+    for (let i = 1; i < 9; i++) mesh(boxG(0.012, 0.0015, 0.002), M(0x111111), 0, 0.03 * i, 0.0225, g);
+  }, 'Silinder penyukat', 'Mengukur isi padu cecair. Baca pada paras bawah meniskus dengan mata selaras dengan meniskus.');
+
+  apparatus(-3.15, 0.8, g => {
+    mesh(cylG(0.055, 0.065, 0.02, 20), M(0x374151), 0, 0.01, 0, g);
+    mesh(cylG(0.013, 0.013, 0.17, 14), metal, 0, 0.105, 0, g);
+    mesh(cylG(0.017, 0.017, 0.025, 14), M(0x6b7280, { metalness: 0.6 }), 0, 0.045, 0, g);
+    const hose = mesh(new THREE.TorusGeometry(0.06, 0.007, 8, 20, Math.PI), M(0xf97316), 0.06, 0.03, 0, g); hose.rotation.x = -Math.PI / 2;
+    mesh(new THREE.ConeGeometry(0.012, 0.07, 14), new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.75 }), 0, 0.225, 0, g);
+  }, 'Penunu Bunsen', 'Sumber haba untuk memanaskan bahan. Nyalaan biru (lubang udara terbuka) lebih panas dan tidak berjelaga.');
+
+  apparatus(-2.55, 0.8, g => {
+    const r = mesh(new THREE.TorusGeometry(0.075, 0.006, 8, 30), metal, 0, 0.2, 0, g); r.rotation.x = Math.PI / 2;
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI * 2 / 3, l = mesh(cylG(0.005, 0.005, 0.205, 8), metal, Math.cos(a) * 0.085, 0.1, Math.sin(a) * 0.085, g);
+      l.rotation.z = Math.cos(a) * 0.12; l.rotation.x = -Math.sin(a) * 0.12;
+    }
+    const gz = new THREE.Group(); gz.position.y = 0.206; g.add(gz);
+    mesh(boxG(0.17, 0.004, 0.17), M(0x6b7280, { metalness: 0.5 }), 0, 0, 0, gz);
+    mesh(cylG(0.045, 0.045, 0.006, 24), M(0xf5f5f4), 0, 0.002, 0, gz);
+    info(gz, 'Kasa dawai', 'Meratakan haba dan menyokong radas seperti bikar semasa pemanasan.', 3);
+  }, 'Tungku kaki tiga', 'Menyokong kasa dawai dan radas semasa pemanasan.');
+
+  apparatus(-5.5, 0.15, g => {
+    lathe([[0, 0], [0.03, 0.002], [0.052, 0.016], [0.062, 0.035], [0.064, 0.037]], M(0xfafaf9, { side: THREE.DoubleSide, roughness: 0.3 }), g);
+  }, 'Mangkuk penyejat', 'Menyejatkan cecair daripada larutan untuk mendapatkan bahan terlarut (contohnya hablur garam).');
+
+  apparatus(-4.85, 0.15, g => {
+    const t = new THREE.Group(); t.rotation.z = Math.PI / 2; t.position.y = 0.007; g.add(t);
+    mesh(cylG(0.005, 0.005, 0.3, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.85 }), 0, 0, 0, t);
+    mesh(cylG(0.0016, 0.0016, 0.17, 6), M(0xdc2626), 0, -0.05, 0, t);
+    mesh(new THREE.SphereGeometry(0.0075, 12, 12), M(0xdc2626), 0, -0.15, 0, t);
+  }, 'Termometer', 'Mengukur suhu. Termometer makmal sekolah biasanya mengandungi alkohol berwarna merah.');
+
+  apparatus(-4.2, 0.15, g => {
+    const t = new THREE.Group(); t.rotation.z = Math.PI / 2; t.position.y = 0.016; g.add(t);
+    const pm = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.6 });
+    mesh(cylG(0.003, 0.003, 0.34, 8), pm, 0, 0, 0, t);
+    const b = mesh(new THREE.SphereGeometry(0.014, 14, 14), pm, 0, 0.03, 0, t); b.scale.set(1, 2.2, 1);
+  }, 'Pipet', 'Memindahkan isi padu cecair yang tetap (contohnya 25 cm³) dengan tepat. Gunakan pengisi pipet – jangan sedut dengan mulut!');
+
+  apparatus(-3.2, 0.15, g => {
+    mesh(boxG(0.22, 0.015, 0.14), M(0x1f2937), 0, 0.0075, 0, g);
+    mesh(cylG(0.006, 0.006, 0.6, 10), metal, -0.07, 0.3, 0, g);
+    mesh(boxG(0.03, 0.03, 0.03), M(0x374151), -0.07, 0.45, 0, g);
+    mesh(boxG(0.1, 0.012, 0.012), metal, -0.02, 0.45, 0, g);
+    const bu = new THREE.Group(); bu.position.set(0.04, 0, 0); g.add(bu);
+    mesh(cylG(0.009, 0.009, 0.42, 14), glass, 0, 0.38, 0, bu);
+    mesh(cylG(0.0085, 0.0085, 0.28, 14), liq(0xc084fc), 0, 0.43, 0, bu);
+    mesh(boxG(0.03, 0.008, 0.008), M(0x111827), 0, 0.165, 0, bu);
+    mesh(new THREE.ConeGeometry(0.006, 0.03, 10), glass, 0, 0.14, 0, bu).rotation.x = Math.PI;
+    info(bu, 'Buret', 'Mengalirkan dan menyukat isi padu cecair dengan tepat, contohnya dalam pentitratan.', 3);
+  }, 'Kaki retort', 'Memegang radas seperti buret dengan kukuh menggunakan pengapit.');
+
+  // Kad tanda stesen
+  const cardTex = canvasTex(512, 200, (c, W, H) => { c.fillStyle = '#f97316'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff'; c.font = 'bold 60px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('RADAS MAKMAL', W / 2, 75); c.font = '34px Segoe UI'; c.fillText('Klik radas untuk maklumat', W / 2, 150); });
+  const card = plane(0.6, 0.24, cardTex, -2.3, TOP + 0.13, 0.25, -0.3); trigger(card, 3);
+}
+
+/* =========================================================
+   STESEN 4: ALMARI BAHAN KIMIA (GHS)
+   ========================================================= */
+{
+  const cab = new THREE.Group(); cab.position.set(-6, 0, -RD + 0.3); scene.add(cab);
+  const wood = M(0x8b5a2b);
+  mesh(boxG(2.5, 2.1, 0.06), wood, 0, 1.05, -0.27, cab);
+  mesh(boxG(0.06, 2.1, 0.56), wood, -1.25, 1.05, 0, cab); mesh(boxG(0.06, 2.1, 0.56), wood, 1.25, 1.05, 0, cab);
+  mesh(boxG(2.5, 0.06, 0.56), wood, 0, 2.1, 0, cab); mesh(boxG(2.5, 0.25, 0.56), wood, 0, 0.125, 0, cab);
+  [0.75, 1.3, 1.85].forEach(y => mesh(boxG(2.44, 0.03, 0.5), M(0xd6c3a5), 0, y - 0.18, 0, cab));
+  const door = mesh(new THREE.PlaneGeometry(2.4, 1.85), new THREE.MeshStandardMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.1, depthWrite: false }), 0, 1.15, 0.29, cab);
+  block(-7.3, -4.7, -RD, -RD + 0.6);
+
+  const bottleCols = [0x7c2d12, 0xe0f2fe, 0x166534, 0x1e3a8a, 0x7c2d12, 0xe0f2fe, 0x854d0e, 0x334155, 0x0e7490];
+  GHS.forEach((g, i) => {
+    const row = Math.floor(i / 3), col = i % 3;
+    const b = new THREE.Group(); b.position.set(-0.75 + col * 0.75, [1.67, 1.12, 0.57][row] - 0.165, 0.02); cab.add(b);
+    if (g.k === 'gas') {
+      mesh(cylG(0.09, 0.09, 0.36, 20), M(0x6b7280, { metalness: 0.5 }), 0, 0.18, 0, b);
+      mesh(new THREE.SphereGeometry(0.09, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M(0x6b7280, { metalness: 0.5 }), 0, 0.36, 0, b);
+      mesh(cylG(0.02, 0.02, 0.06), M(0x111827), 0, 0.47, 0, b);
+    } else {
+      mesh(cylG(0.08, 0.08, 0.28, 20), new THREE.MeshStandardMaterial({ color: bottleCols[i], transparent: true, opacity: 0.85, roughness: 0.2 }), 0, 0.14, 0, b);
+      mesh(cylG(0.035, 0.07, 0.06, 20), new THREE.MeshStandardMaterial({ color: bottleCols[i], transparent: true, opacity: 0.85 }), 0, 0.31, 0, b);
+      mesh(cylG(0.038, 0.038, 0.05, 16), M(0x111827), 0, 0.365, 0, b);
+    }
+    const lab = canvasTex(256, 256, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 256, 256); drawGHS(c, g.k, 128, 128, 240); });
+    plane(0.15, 0.15, lab, 0, 0.16, g.k === 'gas' ? 0.092 : 0.082, 0, b);
+    info(b, `Simbol: ${g.name}`, `${g.e} Contoh bahan: ${g.ex}.`, 4);
+  });
+
+  // Poster GHS di atas almari
+  const tex = canvasTex(1024, 500, (c, W, H) => {
+    c.fillStyle = '#fffef7'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#b91c1c'; c.fillRect(0, 0, W, 80); c.fillStyle = '#fff'; c.font = 'bold 48px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('SIMBOL AMARAN BAHAYA (GHS)', W / 2, 42);
+    GHS.forEach((g, i) => {
+      const x = 60 + (i % 9) * 112, y = 170;
+      drawGHS(c, g.k, x + 2, y, 104);
+      c.fillStyle = '#1e293b'; c.font = 'bold 17px Segoe UI';
+      wrapLines(c, g.name, 104).forEach((t, j) => c.fillText(t, x + 2, y + 70 + j * 20));
+    });
+    c.fillStyle = '#334155'; c.font = '28px Segoe UI'; c.fillText('Baca label sebelum menggunakan bahan kimia!', W / 2, 420);
+  });
+  trigger(plane(2.4, 1.17, tex, -6, 2.78, -RD + 0.03), 4);
+}
+
+/* =========================================================
+   STESEN 5: KEMALANGAN DI ATAS MEJA B
+   ========================================================= */
+let spillGroup;
+{
+  spillGroup = new THREE.Group(); scene.add(spillGroup);
+  const pud = mesh(cylG(0.38, 0.38, 0.006, 32), new THREE.MeshStandardMaterial({ color: 0x84cc16, transparent: true, opacity: 0.6, roughness: 0.1 }), 3.5, TOP + 0.004, 0.55, spillGroup);
+  pud.scale.set(1.3, 1, 0.8);
+  info(pud, 'Tumpahan asid (simulasi)', 'Asid cair tertumpah! Beritahu guru, kemudian taburkan serbuk natrium hidrogen karbonat untuk meneutralkan asid.', 5);
+  const bk = new THREE.Group(); bk.position.set(3.05, TOP + 0.07 * SC * 0.8, 0.45); bk.rotation.z = Math.PI / 2; bk.scale.setScalar(SC); spillGroup.add(bk);
+  lathe([[0, 0], [0.06, 0], [0.064, 0.008], [0.064, 0.13], [0.07, 0.136]], glass, bk);
+  bk.position.y = TOP + 0.064 * SC;
+  info(bk, 'Bikar terbalik', 'Bikar yang terjatuh menyebabkan tumpahan. Letakkan radas jauh dari tepi meja.', 5);
+
+  const hg = new THREE.Group(); spillGroup.add(hg);
+  const hgM = M(0xe5e7eb, { metalness: 1, roughness: 0.15 });
+  for (let i = 0; i < 26; i++) {
+    const r = 0.006 + Math.random() * 0.014;
+    mesh(new THREE.SphereGeometry(r, 10, 8), hgM, 4.45 + (Math.random() - 0.5) * 0.4, TOP + r * 0.7, 0.6 + (Math.random() - 0.5) * 0.3, hg);
+  }
+  const th = new THREE.Group(); th.position.set(4.75, TOP + 0.01, 0.45); th.rotation.set(0, 0.6, Math.PI / 2); hg.add(th);
+  mesh(cylG(0.009, 0.009, 0.28, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.85 }), 0, 0.14, 0, th);
+  mesh(new THREE.SphereGeometry(0.013, 12, 12), hgM, 0, 0, 0, th);
+  info(hg, 'Merkuri tertumpah (simulasi)', 'Merkuri ialah logam berat yang bertoksik. Taburkan serbuk sulfur, kumpulkan ke dalam bekas tertutup dan serahkan kepada guru.', 5);
+
+  const sign = new THREE.Group(); sign.position.set(5.4, TOP, 0.4); scene.add(sign);
+  const st = canvasTex(256, 300, (c, W, H) => {
+    c.fillStyle = '#facc15'; c.fillRect(0, 0, W, H); c.strokeStyle = '#111'; c.lineWidth = 12; c.strokeRect(6, 6, W - 12, H - 12);
+    c.fillStyle = '#111'; c.textAlign = 'center'; c.font = 'bold 110px Segoe UI'; c.fillText('⚠', W / 2, 130); c.font = 'bold 48px Segoe UI'; c.fillText('AWAS!', W / 2, 200); c.font = 'bold 34px Segoe UI'; c.fillText('TUMPAHAN', W / 2, 250);
+  });
+  const p = plane(0.3, 0.35, st, 0, 0.2, 0, -0.4, sign); p.rotation.x = -0.15;
+  trigger(p, 5);
+}
+
+/* =========================================================
+   STESEN 6: SINGKI
+   ========================================================= */
+{
+  const cx = 0, cz = -RD + 0.6;
+  mesh(boxG(3.0, 0.85, 1.1), M(0xb08455), cx, 0.425, cz);
+  mesh(boxG(3.1, 0.05, 1.2), M(0x1f2937, { roughness: 0.4 }), cx, 0.875, cz);
+  block(-1.55, 1.55, -RD, cz + 0.6);
+  mesh(boxG(0.9, 0.02, 0.6), M(0x9ca3af, { metalness: 0.8, roughness: 0.25 }), cx, 0.905, cz);
+  mesh(boxG(0.8, 0.01, 0.5), M(0x4b5563, { metalness: 0.6 }), cx, 0.912, cz);
+  mesh(cylG(0.04, 0.04, 0.012, 16), M(0x111827), cx, 0.92, cz);
+  const tap = new THREE.Group(); tap.position.set(cx, TOP, cz - 0.42); scene.add(tap);
+  mesh(cylG(0.02, 0.02, 0.35, 12), metal, 0, 0.175, 0, tap);
+  mesh(cylG(0.018, 0.018, 0.25, 12), metal, 0, 0.35, 0.12, tap).rotation.x = Math.PI / 2;
+  mesh(cylG(0.016, 0.016, 0.06, 12), metal, 0, 0.32, 0.24, tap);
+  info(tap, 'Singki makmal', 'Hanya bahan dengan pH 5 hingga 9 dan larutan cair yang tidak berbahaya boleh dibuang ke dalam singki.', 6);
+
+  const binWaste = new THREE.Group(); binWaste.position.set(2.1, 0, -RD + 0.4); scene.add(binWaste);
+  mesh(cylG(0.25, 0.22, 0.65, 20), M(0xfacc15), 0, 0.325, 0, binWaste);
+  mesh(cylG(0.27, 0.27, 0.05, 20), M(0xca8a04), 0, 0.67, 0, binWaste);
+  const bt = canvasTex(256, 128, (c, W, H) => { c.fillStyle = '#facc15'; c.fillRect(0, 0, W, H); c.fillStyle = '#111'; c.font = 'bold 34px Segoe UI'; c.textAlign = 'center'; c.fillText('SISA KIMIA', W / 2, 55); c.font = '26px Segoe UI'; c.fillText('☣ Bahan berbahaya', W / 2, 100); });
+  plane(0.36, 0.18, bt, 0, 0.4, 0.252, 0, binWaste);
+  info(binWaste, 'Bekas sisa kimia', 'Untuk bahan yang tidak boleh dibuang ke singki seperti asid/alkali pekat, pelarut organik dan logam berat.', 6);
+  const binGlass = new THREE.Group(); binGlass.position.set(2.75, 0, -RD + 0.4); scene.add(binGlass);
+  mesh(boxG(0.45, 0.55, 0.45), M(0x2563eb), 0, 0.275, 0, binGlass);
+  const gt = canvasTex(256, 128, (c, W, H) => { c.fillStyle = '#2563eb'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff'; c.font = 'bold 34px Segoe UI'; c.textAlign = 'center'; c.fillText('KACA PECAH', W / 2, 55); c.font = '26px Segoe UI'; c.fillText('Sisa pepejal', W / 2, 100); });
+  plane(0.4, 0.2, gt, 0, 0.32, 0.23, 0, binGlass);
+  info(binGlass, 'Bekas kaca pecah', 'Serpihan kaca dan sisa pepejal dibuang di sini – bukan ke dalam singki atau tong sampah biasa.', 6);
+  block(1.8, 3.05, -RD, -RD + 0.7);
+
+  const tex = poster({ w: 1.8, h: 1.0, title: 'JANGAN BUANG KE SINGKI!', color: '#b91c1c', px: 720, lines: [
+    '✖ Asid & alkali pekat (pH < 5 atau > 9)', '✖ Logam berat (merkuri) & bahan toksik', '✖ Minyak, gris, cat & pelarut organik', '✖ Sisa pepejal & sisa organik',
+  ]});
+  trigger(plane(1.8, 1.0, tex, cx, 1.75, -RD + 0.03), 6);
+}
+
+/* =========================================================
+   STESEN 7: PEMADAM API & API
+   ========================================================= */
+let fireGroup, fireLight;
+const flames = [];
+{
+  const ex = [
+    ['AIR', 0xdc2626, 'Pemadam api air', 'Label MERAH. Sesuai untuk Kelas A (kayu, kertas, kain). Tidak boleh digunakan untuk api elektrik dan api minyak.'],
+    ['BUIH', 0xf5e6b8, 'Pemadam api buih', 'Label KRIM. Sesuai untuk Kelas A dan B. Buih menyekat oksigen di atas permukaan cecair yang terbakar.'],
+    ['SERBUK KERING', 0x2563eb, 'Pemadam api serbuk kering', 'Label BIRU. Sesuai untuk Kelas A, B, C dan E. Pelbagai guna tetapi meninggalkan sisa serbuk.'],
+    ['CO₂', 0x111111, 'Pemadam api karbon dioksida', 'Label HITAM. Sesuai untuk Kelas B dan E. Tiada sisa – sesuai untuk peralatan elektrik. Muncung menjadi sangat sejuk.'],
+  ];
+  ex.forEach(([lbl, band, name, text], i) => {
+    const g = new THREE.Group(); g.position.set(5.0 + i * 0.6, 0, -RD + 0.25); scene.add(g);
+    mesh(cylG(0.11, 0.11, 0.6, 20), M(0xdc2626, { roughness: 0.35 }), 0, 0.35, 0, g);
+    mesh(new THREE.SphereGeometry(0.11, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M(0xdc2626, { roughness: 0.35 }), 0, 0.65, 0, g);
+    mesh(cylG(0.112, 0.112, 0.14, 20), M(band, { roughness: 0.4 }), 0, 0.52, 0, g);
+    mesh(cylG(0.03, 0.03, 0.08, 10), M(0x111827), 0, 0.78, 0, g);
+    mesh(boxG(0.16, 0.02, 0.04), M(0x111827), 0.05, 0.83, 0, g);
+    mesh(new THREE.TorusGeometry(0.08, 0.012, 8, 16, Math.PI * 1.2), M(0x111827), 0.1, 0.62, 0.05, g).rotation.y = Math.PI / 2;
+    mesh(cylG(0.13, 0.13, 0.05, 20), M(0x374151), 0, 0.025, 0, g);
+    const s = textSprite(lbl, { size: 34, h: 0.14 }); s.position.set(0, 1.05, 0); g.add(s);
+    info(g, name, text, 7);
+  });
+  block(4.7, 7.1, -RD, -RD + 0.5);
+
+  const fb = new THREE.Group(); fb.position.set(7.8, 1.5, -RD + 0.08); scene.add(fb);
+  mesh(boxG(0.4, 0.5, 0.1), M(0xdc2626), 0, 0, 0, fb);
+  const fbt = canvasTex(256, 320, (c, W, H) => { c.fillStyle = '#dc2626'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = 'bold 40px Segoe UI'; c.fillText('SELIMUT', W / 2, 120); c.fillText('KEBAKARAN', W / 2, 170); c.font = '28px Segoe UI'; c.fillText('Tarik ⬇', W / 2, 240); });
+  plane(0.38, 0.48, fbt, 0, 0, 0.052, 0, fb);
+  info(fb, 'Selimut kebakaran', 'Digunakan untuk memadam api minyak masak (Kelas F) dan pakaian yang terbakar dengan menyekat oksigen.', 7);
+
+  const sand = new THREE.Group(); sand.position.set(8.5, 0, -RD + 0.35); scene.add(sand);
+  lathe([[0, 0], [0.16, 0], [0.2, 0.35], [0.21, 0.36]], M(0xdc2626, { side: THREE.DoubleSide }), sand);
+  mesh(cylG(0.195, 0.195, 0.02, 20), M(0xe7c98f), 0, 0.32, 0, sand);
+  const sl = textSprite('PASIR', { size: 30, h: 0.12 }); sl.position.set(0, 0.55, 0); sand.add(sl);
+  info(sand, 'Baldi pasir', 'Pasir kering digunakan untuk memadam api logam kecil (Kelas D) dan tumpahan cecair mudah terbakar yang kecil.', 7);
+  block(8.2, 8.8, -RD, -RD + 0.7);
+
+  // Tong logam yang terbakar
+  fireGroup = new THREE.Group(); fireGroup.position.set(8.6, 0, -3.6); scene.add(fireGroup);
+  const bin = new THREE.Group(); bin.position.set(8.6, 0, -3.6); scene.add(bin);
+  lathe([[0, 0], [0.22, 0], [0.25, 0.45], [0.26, 0.46]], M(0x6b7280, { metalness: 0.6, roughness: 0.4, side: THREE.DoubleSide }), bin);
+  const fm = [0xf97316, 0xfacc15, 0xef4444];
+  for (let i = 0; i < 7; i++) {
+    const f = mesh(new THREE.ConeGeometry(0.06 + Math.random() * 0.06, 0.35 + Math.random() * 0.3, 10),
+      new THREE.MeshBasicMaterial({ color: fm[i % 3], transparent: true, opacity: 0.85 }),
+      (Math.random() - 0.5) * 0.25, 0.6, (Math.random() - 0.5) * 0.25, fireGroup);
+    f.userData.phase = Math.random() * 6; flames.push(f);
+  }
+  fireLight = new THREE.PointLight(0xff7a1a, 6, 6, 1.5); fireLight.position.y = 1.0; fireGroup.add(fireLight);
+  info(bin, 'Kebakaran kecil (Kelas A)', 'Kertas di dalam tong sampah terbakar. Selesaikan Stesen 7 untuk memadamkannya!', 7);
+  block(8.3, 8.9, -3.9, -3.3);
+
+  const tex = poster({ w: 2.0, h: 1.0, title: 'KELAS API', color: '#c2410c', px: 800, lines: [
+    'A Pepejal • B Cecair • C Gas', 'D Logam • E Elektrik • F Minyak masak', 'Guna pemadam api: Tarik – Halakan – Picit – Sapu',
+  ]});
+  trigger(plane(2.0, 1.0, tex, 6.0, 2.0, -RD + 0.03), 7);
+}
+
+/* =========================================================
+   GURU MAYA (NPC)
+   ========================================================= */
+const npc = new THREE.Group(); npc.position.set(2.2, 0, 4.4); npc.rotation.y = Math.atan2(-2.2, 1.1); scene.add(npc);
+{
+  const skin = M(0xc68e6a);
+  [-0.09, 0.09].forEach(x => mesh(cylG(0.07, 0.07, 0.8, 12), M(0x1e293b), x, 0.4, 0, npc));
+  mesh(new THREE.CapsuleGeometry(0.22, 0.45, 6, 16), M(0xffffff), 0, 1.15, 0, npc);
+  [-0.28, 0.28].forEach(x => { const a = mesh(new THREE.CapsuleGeometry(0.06, 0.45, 4, 10), M(0xf1f5f9), x, 1.15, 0, npc); a.rotation.z = x > 0 ? 0.15 : -0.15; });
+  mesh(new THREE.SphereGeometry(0.16, 20, 16), skin, 0, 1.63, 0, npc);
+  mesh(new THREE.SphereGeometry(0.175, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), M(0x1e3a8a), 0, 1.65, -0.01, npc); // tudung/topi
+  mesh(cylG(0.17, 0.2, 0.25, 20), M(0x1e3a8a), 0, 1.5, -0.02, npc);
+  [-0.055, 0.055].forEach(x => mesh(new THREE.SphereGeometry(0.018, 8, 8), M(0x111111), x, 1.65, 0.145, npc));
+  const smile = mesh(new THREE.TorusGeometry(0.04, 0.008, 6, 12, Math.PI), M(0x7f1d1d), 0, 1.585, 0.148, npc); smile.rotation.z = Math.PI;
+  mesh(boxG(0.1, 0.05, 0.01), M(0x2563eb), 0.1, 1.3, 0.22, npc);
+  const lbl = textSprite('👩‍🔬 Cikgu Sains – klik saya', { size: 34, h: 0.18 }); lbl.position.set(0, 2.05, 0); npc.add(lbl);
+  npc.userData.npc = true; interactive.push(npc);
+  block(1.9, 2.5, 4.1, 4.7);
+}
+
+/* =========================================================
+   PENANDA STESEN
+   ========================================================= */
+const markers = {};
+STATIONS.forEach(st => {
+  const tex = canvasTex(640, 200, () => {});
+  const draw = () => {
+    const c = tex.userData.ctx, W = 640, H = 200, done = !!save.scores[st.id];
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = 'rgba(15,23,42,.88)'; c.beginPath(); c.roundRect(4, 4, W - 8, H - 8, 30); c.fill();
+    c.fillStyle = done ? '#16a34a' : '#f97316'; c.beginPath(); c.arc(100, H / 2, 70, 0, 7); c.fill();
+    c.fillStyle = '#fff'; c.font = 'bold 80px Segoe UI'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(done ? '✓' : st.id, 100, H / 2 + 4);
+    c.textAlign = 'left'; c.font = 'bold 40px Segoe UI'; c.fillText(`Stesen ${st.id}`, 190, 70);
+    c.font = '34px Segoe UI'; c.fillText(wrapLines(c, st.name, 430)[0], 190, 120);
+    c.font = '26px Segoe UI'; c.fillStyle = done ? '#86efac' : '#fdba74'; c.fillText(done ? `Selesai • ${save.scores[st.id].pct}%` : st.sp, 190, 162);
+    tex.needsUpdate = true;
+  };
+  draw();
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+  spr.scale.set(1.5, 0.47, 1); spr.position.set(st.pos[0], 2.6, st.pos[1]);
+  scene.add(spr); trigger(spr, st.id);
+  const ring = mesh(new THREE.RingGeometry(0.45, 0.6, 40), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.8, side: THREE.DoubleSide }), st.pos[0], 0.015, st.pos[1]);
+  ring.rotation.x = -Math.PI / 2;
+  markers[st.id] = { spr, ring, draw, refresh() { draw(); ring.material.color.set(save.scores[st.id] ? 0x16a34a : 0xf97316); } };
+  markers[st.id].refresh();
+});
+
+/* =========================================================
+   PEMAIN & KAWALAN
+   ========================================================= */
+const player = { x: 0, z: 5.6, yaw: 0, pitch: -0.05, h: 1.6, r: 0.32 };
+const keys = new Set();
+let joy = { x: 0, y: 0 };
+const collides = (x, z) => {
+  if (x < -RW + player.r || x > RW - player.r || z < -RD + player.r || z > RD - player.r) return true;
+  return obstacles.some(o => x > o.x1 - player.r && x < o.x2 + player.r && z > o.z1 - player.r && z < o.z2 + player.r);
+};
+const uiBlocked = () => !$('#modal').classList.contains('hidden') || !$('#start').classList.contains('hidden');
+
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (uiBlocked()) { if (e.code === 'Escape' && $('#start').classList.contains('hidden')) closeModal(); return; }
+  keys.add(e.code);
+  if (e.code === 'KeyE' && nearStation) openStation(nearStation);
+  if (e.code === 'Escape') hideInfo();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+// Tetikus
+let drag = null;
+canvas.addEventListener('mousedown', e => { if (uiBlocked()) return; drag = { x: e.clientX, y: e.clientY, moved: 0 }; });
+addEventListener('mousemove', e => {
+  if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    player.yaw -= dx * 0.0045; player.pitch = Math.max(-1.3, Math.min(1.3, player.pitch - dy * 0.0045));
+    drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
+    $('#tooltip').classList.add('hidden');
+  } else if (e.target === canvas && !uiBlocked()) hover(e.clientX, e.clientY);
+});
+addEventListener('mouseup', e => { if (drag && drag.moved < 6) clickAt(e.clientX, e.clientY); drag = null; });
+
+// Sentuhan
+let look = null;
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault(); if (uiBlocked()) return;
+  for (const t of e.changedTouches) if (!look) look = { id: t.identifier, x: t.clientX, y: t.clientY, moved: 0 };
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) if (look && t.identifier === look.id) {
+    const dx = t.clientX - look.x, dy = t.clientY - look.y;
+    player.yaw -= dx * 0.006; player.pitch = Math.max(-1.3, Math.min(1.3, player.pitch - dy * 0.006));
+    look.moved += Math.abs(dx) + Math.abs(dy); look.x = t.clientX; look.y = t.clientY;
+  }
+}, { passive: false });
+canvas.addEventListener('touchend', e => {
+  for (const t of e.changedTouches) if (look && t.identifier === look.id) { if (look.moved < 10) clickAt(t.clientX, t.clientY); look = null; }
+});
+// Kayu bedik
+const joyEl = $('#joy'), knob = $('#knob'); let joyId = null;
+const joyMove = t => {
+  const r = joyEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let dx = t.clientX - cx, dy = t.clientY - cy; const d = Math.hypot(dx, dy), max = 50;
+  if (d > max) { dx *= max / d; dy *= max / d; }
+  knob.style.transform = `translate(${dx}px,${dy}px)`; joy = { x: dx / max, y: dy / max };
+};
+joyEl.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; joyId = t.identifier; joyMove(t); }, { passive: false });
+joyEl.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === joyId) joyMove(t); }, { passive: false });
+joyEl.addEventListener('touchend', e => { for (const t of e.changedTouches) if (t.identifier === joyId) { joyId = null; joy = { x: 0, y: 0 }; knob.style.transform = ''; } });
+
+/* ---------- Raycast ---------- */
+const ray = new THREE.Raycaster(); ray.far = 7;
+function pick(cx, cy) {
+  const ndc = new THREE.Vector2((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObjects(interactive, true);
+  for (const h of hits) {
+    let o = h.object;
+    while (o) { if (o.userData.info || o.userData.stationId || o.userData.npc) return o; o = o.parent; }
+  }
+  return null;
+}
+function hover(cx, cy) {
+  const o = pick(cx, cy), tip = $('#tooltip');
+  if (!o) { tip.classList.add('hidden'); canvas.style.cursor = 'grab'; return; }
+  canvas.style.cursor = 'pointer';
+  tip.textContent = o.userData.info ? '🔍 ' + o.userData.info.name : o.userData.npc ? '💬 Cikgu Sains' : `▶ Stesen ${o.userData.stationId}: ${stationById(o.userData.stationId).name}`;
+  tip.style.left = cx + 14 + 'px'; tip.style.top = cy + 14 + 'px'; tip.classList.remove('hidden');
+}
+function clickAt(cx, cy) {
+  const o = pick(cx, cy); if (!o) { hideInfo(); return; }
+  if (o.userData.info) showInfo(o.userData.info);
+  else if (o.userData.npc) showGuide();
+  else openStation(stationById(o.userData.stationId));
+}
+
+/* =========================================================
+   ANTARA MUKA (UI)
+   ========================================================= */
+const modal = $('#modal'), content = $('#modal-content');
+function openModal(html) { hideInfo(); keys.clear(); joy = { x: 0, y: 0 }; if (html !== undefined) content.innerHTML = html; modal.classList.remove('hidden'); $('#prompt').classList.add('hidden'); $('#tooltip').classList.add('hidden'); modal.querySelector('.modal-box').scrollTop = 0; }
+function closeModal() { modal.classList.add('hidden'); }
+$('#modal-close').onclick = closeModal;
+modal.addEventListener('mousedown', e => { if (e.target === modal) closeModal(); });
+
+function showInfo(i) {
+  const card = $('#infocard');
+  card.innerHTML = `<button class="x">✕</button><h3>🔍 ${i.name}</h3><p>${i.text}</p>${i.station ? `<button class="btn primary" id="ic-go">▶ Mula Stesen ${i.station}</button>` : ''}`;
+  card.classList.remove('hidden'); $('#prompt').classList.add('hidden');
+  card.querySelector('.x').onclick = hideInfo;
+  const go = card.querySelector('#ic-go'); if (go) go.onclick = () => openStation(stationById(i.station));
+}
+function hideInfo() { $('#infocard').classList.add('hidden'); }
+
+const head = st => `<div class="st-head"><span class="badge">Stesen ${st.id}</span><h2>${st.name}</h2><span class="sp">${st.sp}</span></div>`;
+
+function openStation(st) {
+  openModal('');
+  let idx = 0, c = 0, t = 0;
+  const next = () => {
+    if (idx >= st.flow.length) return finish();
+    const step = st.flow[idx++];
+    modal.querySelector('.modal-box').scrollTop = 0;
+    RENDER[step.type](st, step, (cc, tt) => { c += cc; t += tt; next(); });
+  };
+  const finish = () => {
+    const pct = t ? Math.round(c / t * 100) : 100;
+    const prev = save.scores[st.id];
+    if (!prev || pct >= prev.pct) save.scores[st.id] = { c, t, pct };
+    persist(); markers[st.id].refresh(); updateHUD(); st.onComplete && st.onComplete();
+    const stars = pct >= 80 ? 3 : pct >= 50 ? 2 : 1;
+    const all = STATIONS.every(s => save.scores[s.id]);
+    const msg = pct >= 80 ? 'Cemerlang! Anda memahami langkah keselamatan dengan baik. 🎉' : pct >= 50 ? 'Bagus! Cuba lagi untuk markah yang lebih tinggi.' : 'Jangan putus asa – baca nota sekali lagi dan cuba semula.';
+    content.innerHTML = head(st) + `<div class="result"><div class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+      <div class="big">${c} / ${t} (${pct}%)</div><p>${msg}</p>
+      ${all ? '<p><b>🏆 Tahniah! Anda telah menyelesaikan SEMUA stesen!</b></p>' : `<p class="hint">Stesen selesai: ${Object.keys(save.scores).length} / ${STATIONS.length}</p>`}
+      <div class="row"><button class="btn ghost" id="r-again">🔁 Cuba Lagi</button><button class="btn primary" id="r-back">🏠 Kembali ke Makmal</button>
+      ${all ? '<button class="btn ok" id="r-cert">🏅 Lihat Sijil</button>' : ''}</div></div>`;
+    sfx(true);
+    $('#r-again').onclick = () => openStation(st);
+    $('#r-back').onclick = closeModal;
+    const rc = $('#r-cert'); if (rc) rc.onclick = showCert;
+  };
+  next();
+}
+
+const RENDER = {
+  learn(st, step, done) {
+    content.innerHTML = head(st) + `<div class="learn">${step.html}</div><div class="row"><button class="btn primary" id="go">Mula Aktiviti ▶</button></div>`;
+    $('#go').onclick = () => done(0, 0);
+  },
+  quiz(st, step, done) {
+    let qs = (typeof step.questions === 'function' ? step.questions() : step.questions).slice();
+    if (step.shuffleQ) shuffle(qs);
+    let i = 0, ok = 0;
+    const show = () => {
+      const q = qs[i];
+      let opts = (q.options || step.options).slice();
+      const ans = [].concat(q.a);
+      if (step.pick && !q.options) opts = [ans[0], ...shuffle(opts.filter(o => !ans.includes(o))).slice(0, step.pick - 1)];
+      if (step.shuffleOpts !== false) shuffle(opts);
+      content.innerHTML = head(st) + `<div class="step-title">${step.title || ''}</div><div class="progress-q">Soalan ${i + 1} / ${qs.length}</div>
+        ${q.img ? `<img class="q-img" src="${q.img}" alt="">` : ''}<div class="q-text">${q.q}</div>
+        <div class="opts">${opts.map((o, k) => `<button class="opt" data-k="${k}">${o}</button>`).join('')}</div><div class="feedback" id="fb"></div>`;
+      content.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+        const v = opts[+b.dataset.k], correct = ans.includes(v);
+        if (correct) ok++;
+        content.querySelectorAll('.opt').forEach(x => { x.disabled = true; if (ans.includes(opts[+x.dataset.k])) x.classList.add('right'); });
+        if (!correct) b.classList.add('wrong');
+        sfx(correct);
+        const explain = q.e || (!correct ? `Jawapan yang betul: <b>${ans.join(' / ')}</b>.` : '');
+        $('#fb').innerHTML = `<div class="${correct ? 'fb-ok' : 'fb-no'}">${correct ? '✅ Betul!' : '❌ Kurang tepat.'} ${explain}</div>
+          <button class="btn primary" id="nx">${i + 1 < qs.length ? 'Seterusnya ▶' : 'Selesai ▶'}</button>`;
+        $('#nx').onclick = () => { i++; i < qs.length ? show() : done(ok, qs.length); };
+        $('#nx').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    };
+    show();
+  },
+  order(st, step, done) {
+    let si = 0, okSteps = 0, total = 0;
+    const show = () => {
+      const sc = step.scenarios[si]; let pos = 0, mistakes = 0;
+      const pool = shuffle(sc.steps.map((s, k) => ({ s, k })));
+      content.innerHTML = head(st) + `<div class="step-title">${step.title} ${step.scenarios.length > 1 ? `(${si + 1}/${step.scenarios.length})` : ''}</div>
+        <div class="scenario">${sc.icon} <b>${sc.title}</b><p>${sc.desc}</p></div>
+        <p class="hint">Klik langkah mengikut urutan yang betul (langkah pertama dahulu).</p>
+        <ol class="order-done" id="od"></ol><div class="order-pool" id="op">${pool.map(o => `<button class="opt" data-k="${o.k}">${o.s}</button>`).join('')}</div>
+        <div class="feedback" id="fb"></div>`;
+      content.querySelectorAll('#op .opt').forEach(b => b.onclick = () => {
+        const k = +b.dataset.k;
+        if (k === pos) {
+          const li = document.createElement('li'); li.textContent = sc.steps[k]; $('#od').appendChild(li); b.remove(); pos++; sfx(true);
+          $('#fb').innerHTML = '';
+          if (pos === sc.steps.length) {
+            const n = sc.steps.length; total += n; okSteps += Math.max(0, n - mistakes);
+            $('#fb').innerHTML = `<div class="fb-ok">✅ Urutan lengkap! ${sc.e}</div><button class="btn primary" id="nx">${si + 1 < step.scenarios.length ? 'Senario seterusnya ▶' : 'Selesai ▶'}</button>`;
+            $('#nx').onclick = () => { si++; si < step.scenarios.length ? show() : done(okSteps, total); };
+          }
+        } else {
+          mistakes++; sfx(false); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+          $('#fb').innerHTML = '<div class="fb-no">❌ Bukan langkah ini lagi. Fikirkan apa yang perlu dibuat dahulu.</div>';
+        }
+      });
+    };
+    show();
+  },
+};
+
+function showGuide() {
+  openModal(`<div class="st-head"><h2>👩‍🔬 Cikgu Sains</h2></div><div class="learn">
+    <p>Selamat datang ke <b>Makmal Sains Maya</b>${save.name ? ', <b>' + save.name + '</b>' : ''}! Hari ini kita akan belajar tentang <b>keselamatan di dalam makmal sains</b>.</p>
+    <p>Terdapat <b>7 stesen</b> di sekeliling makmal. Ikut nombor stesen:</p>
+    <ol>${STATIONS.map(s => `<li><b>${s.name}</b> <span class="sp">(${s.sp})</span> ${save.scores[s.id] ? '✅' : ''}</li>`).join('')}</ol>
+    <p>💡 Tip: Klik objek di dalam makmal (radas, botol, alat pemadam api) untuk belajar sebelum menjawab kuiz.</p></div>
+    <div class="row"><button class="btn primary" id="g-list">📋 Lihat senarai stesen</button><button class="btn ghost" id="g-close">Mula meneroka</button></div>`);
+  $('#g-list').onclick = showList; $('#g-close').onclick = closeModal;
+}
+function showList() {
+  openModal(`<div class="st-head"><h2>📋 Senarai Stesen</h2></div><div class="st-list">${STATIONS.map(s => {
+    const sc = save.scores[s.id];
+    return `<div class="st-row ${sc ? 'done' : ''}"><div class="num">${sc ? '✓' : s.id}</div><div class="nm"><b>${s.name}</b><small>${s.sp} ${sc ? `• Markah terbaik: ${sc.c}/${sc.t} (${sc.pct}%)` : '• Belum selesai'}</small></div>
+      <button class="btn ghost" data-go="${s.id}">🚶 Pergi</button><button class="btn primary" data-start="${s.id}">▶ Mula</button></div>`;
+  }).join('')}</div><div class="row"><button class="btn ghost" id="l-reset">🗑️ Set semula kemajuan</button></div>`);
+  content.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { teleport(stationById(+b.dataset.go)); closeModal(); });
+  content.querySelectorAll('[data-start]').forEach(b => b.onclick = () => openStation(stationById(+b.dataset.start)));
+  $('#l-reset').onclick = () => {
+    if (!confirm('Padam semua markah dan mula semula?')) return;
+    save.scores = {}; persist(); STATIONS.forEach(s => markers[s.id].refresh()); updateHUD();
+    if (spillGroup) spillGroup.visible = true; if (fireGroup) fireGroup.visible = true; showList();
+  };
+}
+function showHelp() {
+  openModal(`<div class="st-head"><h2>❓ Bantuan</h2></div><div class="learn">
+    <h3>💻 Komputer</h3><ul><li><b>W A S D</b> atau anak panah – bergerak</li><li>Seret tetikus – pusing pandangan</li><li>Klik objek – lihat maklumat</li><li><b>E</b> – mulakan stesen yang berdekatan</li></ul>
+    <h3>📱 Tablet / Telefon</h3><ul><li>Kayu bedik di kiri bawah – bergerak</li><li>Seret skrin – pusing pandangan</li><li>Ketik objek – lihat maklumat</li></ul>
+    <h3>🎯 Matlamat</h3><p>Selesaikan aktiviti di 7 stesen untuk mendapatkan <b>Sijil Juara Keselamatan Makmal</b>. Anda boleh mencuba semula setiap stesen; markah terbaik akan disimpan dalam pelayar ini.</p></div>`);
+}
+function showCert() {
+  const done = STATIONS.filter(s => save.scores[s.id]);
+  if (done.length < STATIONS.length) {
+    openModal(`<div class="st-head"><h2>🏅 Sijil</h2></div><p>Selesaikan semua stesen untuk mendapatkan sijil. Anda telah menyelesaikan <b>${done.length} / ${STATIONS.length}</b> stesen.</p>
+      <p>Belum selesai: ${STATIONS.filter(s => !save.scores[s.id]).map(s => `<b>Stesen ${s.id}</b> (${s.name})`).join(', ')}</p>
+      <div class="row"><button class="btn primary" id="c-list">📋 Lihat senarai stesen</button></div>`);
+    $('#c-list').onclick = showList; return;
+  }
+  const c = done.reduce((a, s) => a + save.scores[s.id].c, 0), t = done.reduce((a, s) => a + save.scores[s.id].t, 0);
+  const pct = Math.round(c / t * 100);
+  const date = new Date().toLocaleDateString('ms-MY', { day: 'numeric', month: 'long', year: 'numeric' });
+  openModal(`<div id="printable"><div class="cert">
+    <div style="font-size:48px">🏆</div><h1>SIJIL JUARA KESELAMATAN MAKMAL</h1>
+    <p>Dengan ini disahkan bahawa</p><div class="who">${save.name || 'Murid'}</div>
+    <p>telah berjaya menyelesaikan semua stesen <b>Makmal Sains Maya</b><br>Sains Tingkatan 1 • 1.2 Makmal Sains dan Langkah Keselamatan</p>
+    <table class="t" style="max-width:520px;margin:12px auto">${done.map(s => `<tr><td>Stesen ${s.id}: ${s.name}</td><td>${save.scores[s.id].c}/${save.scores[s.id].t}</td></tr>`).join('')}
+    <tr><th>Jumlah</th><th>${c}/${t} (${pct}%)</th></tr></table>
+    <p>Tarikh: ${date}</p></div></div>
+    <div class="row noprint" style="justify-content:center"><button class="btn primary" onclick="window.print()">🖨️ Cetak / Simpan PDF</button></div>`);
+}
+$('#btn-list').onclick = showList;
+$('#btn-help').onclick = showHelp;
+$('#btn-cert').onclick = showCert;
+
+function updateHUD() {
+  $('#chips').innerHTML = STATIONS.map(s => `<div class="chip ${save.scores[s.id] ? 'done' : ''}" data-id="${s.id}" title="Stesen ${s.id}: ${s.name}">${save.scores[s.id] ? '✓' : s.id}</div>`).join('');
+  $('#chips').querySelectorAll('.chip').forEach(c => c.onclick = () => openStation(stationById(+c.dataset.id)));
+  $('#hud-name').textContent = (save.name ? save.name + ' • ' : '') + `Stesen selesai: ${Object.keys(save.scores).length}/${STATIONS.length}`;
+}
+function teleport(st) {
+  player.x = st.pos[0]; player.z = st.pos[1];
+  player.yaw = Math.atan2(-(st.look[0] - st.pos[0]), -(st.look[1] - st.pos[1]));
+  player.pitch = st.pitch;
+}
+
+// Mula
+$('#name-input').value = save.name || '';
+$('#btn-start').onclick = () => {
+  save.name = $('#name-input').value.trim(); persist();
+  $('#start').classList.add('hidden'); ['#hud', '#crosshair'].forEach(s => $(s).classList.remove('hidden'));
+  if ('ontouchstart' in window || navigator.maxTouchPoints > 0) joyEl.classList.remove('hidden');
+  updateHUD(); sfx(true);
+  if (!Object.keys(save.scores).length) setTimeout(showGuide, 400);
+};
+$('#name-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btn-start').click(); });
+STATIONS.forEach(s => { if (save.scores[s.id] && s.onComplete) s.onComplete(); });
+
+/* =========================================================
+   GELUNG ANIMASI
+   ========================================================= */
+let nearStation = null;
+const clock = new THREE.Clock();
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  if (!uiBlocked()) {
+    let f = 0, s = 0;
+    if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) s += 1;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) s -= 1;
+    f -= joy.y; s += joy.x;
+    const len = Math.hypot(f, s);
+    if (len > 0.05) {
+      const sp = (keys.has('ShiftLeft') ? 4.5 : 2.8) * dt / Math.max(1, len);
+      const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
+      const dx = (-sy * f + cy * s) * sp, dz = (-cy * f - sy * s) * sp;
+      if (!collides(player.x + dx, player.z)) player.x += dx;
+      if (!collides(player.x, player.z + dz)) player.z += dz;
+    }
+    // stesen berdekatan
+    let best = null, bd = 2.3;
+    STATIONS.forEach(st => { const d = Math.hypot(st.pos[0] - player.x, st.pos[1] - player.z); if (d < bd) { bd = d; best = st; } });
+    if (best !== nearStation) {
+      nearStation = best; const p = $('#prompt');
+      if (best) { p.innerHTML = `Tekan <kbd>E</kbd> atau <b>ketik di sini</b> untuk mulakan<br>🧪 <b>Stesen ${best.id}: ${best.name}</b>`; }
+      p.classList.toggle('hidden', !best || !$('#infocard').classList.contains('hidden'));
+    } else if (best && $('#infocard').classList.contains('hidden')) $('#prompt').classList.remove('hidden');
+    else if (best) $('#prompt').classList.add('hidden');
+  }
+  camera.position.set(player.x, player.h, player.z);
+  camera.rotation.set(player.pitch, player.yaw, 0);
+
+  STATIONS.forEach(st => { const m = markers[st.id]; m.spr.position.y = 2.6 + Math.sin(t * 2 + st.id) * 0.06; m.ring.material.opacity = 0.55 + Math.sin(t * 3 + st.id) * 0.25; });
+  flames.forEach((f, i) => { const k = 1 + Math.sin(t * 11 + f.userData.phase) * 0.25; f.scale.set(1 / Math.sqrt(k), k, 1 / Math.sqrt(k)); f.rotation.y = t * 2 + i; });
+  if (fireLight) fireLight.intensity = 5 + Math.sin(t * 17) * 1.2 + Math.random() * 0.8;
+  npc.position.y = Math.sin(t * 2) * 0.015;
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+$('#prompt').onclick = () => nearStation && openStation(nearStation);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+tick();
+</script>
+</body>
+</html>
